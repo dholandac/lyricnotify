@@ -1,0 +1,405 @@
+package com.lyricnotify.app.service
+
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.PowerManager
+import android.os.SystemClock
+import android.service.notification.NotificationListenerService
+import com.lyricnotify.app.data.AppSettings
+import com.lyricnotify.app.data.LiveLyricStateStore
+import com.lyricnotify.app.data.LyricPreferences
+import com.lyricnotify.app.lyrics.LiveLyricState
+import com.lyricnotify.app.lyrics.LrcLibRepository
+import com.lyricnotify.app.lyrics.LrcParser
+import com.lyricnotify.app.lyrics.LyricLine
+import com.lyricnotify.app.lyrics.LyricsLoadState
+import com.lyricnotify.app.lyrics.LyricsResult
+import com.lyricnotify.app.lyrics.TrackInfo
+import com.lyricnotify.app.notification.LyricNotificationManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+
+class LyricNotificationListenerService : NotificationListenerService() {
+
+    companion object {
+        private val SPOTIFY_PACKAGES = setOf(
+            "com.spotify.music",
+            "com.spotify.lite",
+        )
+    }
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private lateinit var mediaSessionManager: MediaSessionManager
+    private lateinit var repository: LrcLibRepository
+    private lateinit var notificationManager: LyricNotificationManager
+    private lateinit var powerManager: PowerManager
+
+    private var activeController: MediaController? = null
+    private var currentTrack: TrackInfo? = null
+    private var currentLyrics: List<LyricLine> = emptyList()
+    private var currentLoadState: LyricsLoadState = LyricsLoadState.IDLE
+    private var currentError: String? = null
+    private var currentPlaybackState: PlaybackState? = null
+    private var settings: AppSettings = AppSettings()
+    private var isScreenInteractive: Boolean = true
+
+    private var fetchJob: Job? = null
+    private var syncJob: Job? = null
+
+    private val sessionsChangedListener =
+        MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+            selectController(controllers.orEmpty())
+        }
+
+    private val controllerCallback = object : MediaController.Callback() {
+        override fun onMetadataChanged(metadata: MediaMetadata?) {
+            handleMetadataChanged(metadata, activeController?.packageName.orEmpty())
+        }
+
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            currentPlaybackState = state
+            resyncNow(forceNotification = false)
+        }
+
+        override fun onSessionDestroyed() {
+            detachController()
+            refreshActiveSessions()
+        }
+    }
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    isScreenInteractive = false
+                    if (settings.pauseOnScreenOff) {
+                        syncJob?.cancel()
+                    }
+                }
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
+                    isScreenInteractive = true
+                    resyncNow(forceNotification = true)
+                }
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        LyricPreferences.init(this)
+        settings = LyricPreferences.settings.value
+        mediaSessionManager = getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+        powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+        isScreenInteractive = powerManager.isInteractive
+        repository = LrcLibRepository(this)
+        notificationManager = LyricNotificationManager(this)
+
+        registerReceiver(
+            screenReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+            },
+        )
+
+        serviceScope.launch {
+            LyricPreferences.settings.collectLatest { updated ->
+                val filterChanged = updated.onlySpotify != settings.onlySpotify
+                settings = updated
+                if (!updated.enabled) {
+                    syncJob?.cancel()
+                    notificationManager.dismiss()
+                } else if (filterChanged) {
+                    refreshActiveSessions()
+                } else {
+                    resyncNow(forceNotification = true)
+                }
+            }
+        }
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        LiveLyricStateStore.update { it.copy(listenerConnected = true) }
+        val component = ComponentName(this, LyricNotificationListenerService::class.java)
+        try {
+            mediaSessionManager.addOnActiveSessionsChangedListener(sessionsChangedListener, component)
+            refreshActiveSessions()
+        } catch (_: SecurityException) {
+            LiveLyricStateStore.update { it.copy(listenerConnected = false) }
+        }
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        try {
+            mediaSessionManager.removeOnActiveSessionsChangedListener(sessionsChangedListener)
+        } catch (_: Exception) {
+            // Ignore
+        }
+        detachController()
+        notificationManager.dismiss()
+        LiveLyricStateStore.update { LiveLyricState(listenerConnected = false) }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        try {
+            unregisterReceiver(screenReceiver)
+        } catch (_: Exception) {
+            // Ignore
+        }
+        try {
+            mediaSessionManager.removeOnActiveSessionsChangedListener(sessionsChangedListener)
+        } catch (_: Exception) {
+            // Ignore
+        }
+        detachController()
+        notificationManager.dismiss()
+        serviceScope.cancel()
+    }
+
+    private fun refreshActiveSessions() {
+        val component = ComponentName(this, LyricNotificationListenerService::class.java)
+        val controllers = try {
+            mediaSessionManager.getActiveSessions(component)
+        } catch (_: SecurityException) {
+            emptyList()
+        }
+        selectController(controllers)
+    }
+
+    private fun selectController(controllers: List<MediaController>) {
+        val filtered = controllers.filter { controller ->
+            val pkg = controller.packageName
+            if (pkg == packageName) return@filter false
+            if (settings.onlySpotify) pkg in SPOTIFY_PACKAGES else true
+        }
+
+        val preferred = filtered.firstOrNull { isPlayingState(it.playbackState) }
+            ?: filtered.firstOrNull { it.metadata != null }
+            ?: filtered.firstOrNull()
+
+        if (preferred?.sessionToken == activeController?.sessionToken) {
+            if (preferred != null) {
+                currentPlaybackState = preferred.playbackState
+                handleMetadataChanged(preferred.metadata, preferred.packageName)
+            }
+            return
+        }
+
+        detachController()
+
+        if (preferred == null) {
+            currentTrack = null
+            currentLyrics = emptyList()
+            currentLoadState = LyricsLoadState.IDLE
+            currentError = null
+            currentPlaybackState = null
+            notificationManager.dismiss()
+            publishUiState(currentLine = "", nextLine = "")
+            return
+        }
+
+        activeController = preferred
+        preferred.registerCallback(controllerCallback)
+        currentPlaybackState = preferred.playbackState
+        handleMetadataChanged(preferred.metadata, preferred.packageName)
+    }
+
+    private fun detachController() {
+        syncJob?.cancel()
+        fetchJob?.cancel()
+        activeController?.let {
+            try {
+                it.unregisterCallback(controllerCallback)
+            } catch (_: Exception) {
+                // Ignore
+            }
+        }
+        activeController = null
+    }
+
+    private fun handleMetadataChanged(metadata: MediaMetadata?, pkg: String) {
+        val title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim().orEmpty()
+        val artist = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)?.trim()
+            ?: metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)?.trim()
+            ?: ""
+        val album = metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM)?.trim().orEmpty()
+        val durationMs = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+
+        if (title.isBlank()) {
+            currentTrack = null
+            currentLyrics = emptyList()
+            currentLoadState = LyricsLoadState.IDLE
+            syncJob?.cancel()
+            notificationManager.dismiss()
+            publishUiState(currentLine = "", nextLine = "")
+            return
+        }
+
+        val newTrack = TrackInfo(
+            title = title,
+            artist = artist,
+            album = album,
+            durationMs = durationMs,
+            packageName = pkg,
+        )
+
+        if (newTrack.cacheKey == currentTrack?.cacheKey) {
+            resyncNow(forceNotification = false)
+            return
+        }
+
+        currentTrack = newTrack
+        currentLyrics = emptyList()
+        currentError = null
+        currentLoadState = LyricsLoadState.LOADING
+        syncJob?.cancel()
+        publishUiState(currentLine = "Buscando letra...", nextLine = "")
+
+        fetchJob?.cancel()
+        fetchJob = serviceScope.launch {
+            when (val result = repository.getLyrics(newTrack)) {
+                is LyricsResult.Synced -> {
+                    currentLyrics = result.lines
+                    currentLoadState = LyricsLoadState.SYNCED
+                    resyncNow(forceNotification = true)
+                }
+                is LyricsResult.PlainOnly -> {
+                    currentLyrics = emptyList()
+                    currentLoadState = LyricsLoadState.PLAIN_ONLY
+                    notificationManager.dismiss()
+                    publishUiState(currentLine = "Letra sem sincronização de tempo", nextLine = "")
+                }
+                LyricsResult.Instrumental -> {
+                    currentLyrics = emptyList()
+                    currentLoadState = LyricsLoadState.INSTRUMENTAL
+                    notificationManager.dismiss()
+                    publishUiState(currentLine = "Faixa instrumental ♪", nextLine = "")
+                }
+                LyricsResult.NotFound -> {
+                    currentLyrics = emptyList()
+                    currentLoadState = LyricsLoadState.NOT_FOUND
+                    notificationManager.dismiss()
+                    publishUiState(currentLine = "Letra não encontrada no LRCLIB", nextLine = "")
+                }
+                is LyricsResult.Error -> {
+                    currentLyrics = emptyList()
+                    currentLoadState = LyricsLoadState.ERROR
+                    currentError = result.message
+                    notificationManager.dismiss()
+                    publishUiState(currentLine = "Falha ao buscar letra", nextLine = result.message)
+                }
+            }
+        }
+    }
+
+    private fun resyncNow(forceNotification: Boolean) {
+        syncJob?.cancel()
+
+        val track = currentTrack
+        if (track == null || currentLoadState != LyricsLoadState.SYNCED || currentLyrics.isEmpty()) {
+            publishUiState(
+                currentLine = LiveLyricStateStore.state.value.currentLine,
+                nextLine = LiveLyricStateStore.state.value.nextLine,
+            )
+            return
+        }
+
+        val playback = currentPlaybackState
+        val playing = isPlayingState(playback)
+        val stopped = playback == null ||
+            playback.state == PlaybackState.STATE_STOPPED ||
+            playback.state == PlaybackState.STATE_NONE
+
+        if (stopped) {
+            notificationManager.dismiss()
+            publishUiState(currentLine = "", nextLine = "")
+            return
+        }
+
+        val speed = playback.playbackSpeed.takeIf { it > 0f } ?: 1f
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val positionMs = LrcParser.interpolatePositionMs(
+            basePositionMs = playback.position,
+            lastUpdateElapsedMs = playback.lastPositionUpdateTime,
+            nowElapsedMs = nowElapsed,
+            isPlaying = playing,
+            playbackSpeed = speed,
+            offsetMs = settings.offsetMs,
+        )
+
+        val activeIndex = LrcParser.findActiveLineIndex(currentLyrics, positionMs)
+        val currentText = if (activeIndex in currentLyrics.indices) {
+            currentLyrics[activeIndex].text.ifBlank { "♪" }
+        } else {
+            "♪ ${track.title}"
+        }
+        val nextText = LrcParser.findNextLineText(currentLyrics, activeIndex)
+
+        publishUiState(currentLine = currentText, nextLine = nextText)
+
+        if (settings.enabled && (isScreenInteractive || !settings.pauseOnScreenOff)) {
+            notificationManager.showLyric(
+                track = track,
+                currentLine = currentText,
+                nextLine = nextText,
+                showNextLine = settings.showNextLine,
+                isPlaying = playing,
+                force = forceNotification,
+            )
+        } else if (!settings.enabled) {
+            notificationManager.dismiss()
+        }
+
+        if (!playing || (settings.pauseOnScreenOff && !isScreenInteractive)) {
+            return
+        }
+
+        val delayMs = LrcParser.computeDelayUntilNextLineMs(
+            lines = currentLyrics,
+            activeIndex = activeIndex,
+            positionMs = positionMs,
+            playbackSpeed = speed,
+        ) ?: return
+
+        syncJob = serviceScope.launch {
+            delay(delayMs)
+            resyncNow(forceNotification = false)
+        }
+    }
+
+    private fun isPlayingState(state: PlaybackState?): Boolean {
+        return state?.state == PlaybackState.STATE_PLAYING
+    }
+
+    private fun publishUiState(currentLine: String, nextLine: String) {
+        LiveLyricStateStore.update {
+            it.copy(
+                listenerConnected = true,
+                track = currentTrack,
+                isPlaying = isPlayingState(currentPlaybackState),
+                loadState = currentLoadState,
+                currentLine = currentLine,
+                nextLine = nextLine,
+                errorMessage = currentError,
+            )
+        }
+    }
+}
