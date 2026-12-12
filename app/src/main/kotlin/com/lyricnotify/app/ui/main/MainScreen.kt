@@ -56,6 +56,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.lyricnotify.app.data.LiveLyricStateStore
 import com.lyricnotify.app.data.LyricPreferences
+import com.lyricnotify.app.data.TapAction
 import com.lyricnotify.app.data.WidgetIdleMode
 import com.lyricnotify.app.lyrics.LiveLyricState
 import com.lyricnotify.app.lyrics.LrcLibRepository
@@ -204,12 +205,22 @@ fun MainScreen() {
                 pauseOnScreenOff = settings.pauseOnScreenOff,
                 showNextLine = settings.showNextLine,
                 offsetMs = settings.offsetMs,
+                tapAction = settings.tapAction,
                 onShowNotificationChange = { LyricPreferences.setShowNotification(context, it) },
                 onOnlySpotifyChange = { LyricPreferences.setOnlySpotify(context, it) },
                 onPauseOnScreenOffChange = { LyricPreferences.setPauseOnScreenOff(context, it) },
                 onShowNextLineChange = { LyricPreferences.setShowNextLine(context, it) },
                 onOffsetDelta = { LyricPreferences.adjustOffsetMs(context, it) },
                 onOffsetReset = { LyricPreferences.resetOffsetMs(context) },
+                onTapActionChange = { action ->
+                    LyricPreferences.setTapAction(context, action)
+                    LyricWidgetUpdater.updateAll(
+                        context = context,
+                        state = LiveLyricStateStore.state.value,
+                        settings = LyricPreferences.settings.value,
+                        force = true,
+                    )
+                },
             )
 
             Row(
@@ -523,12 +534,14 @@ private fun SettingsCard(
     pauseOnScreenOff: Boolean,
     showNextLine: Boolean,
     offsetMs: Long,
+    tapAction: TapAction,
     onShowNotificationChange: (Boolean) -> Unit,
     onOnlySpotifyChange: (Boolean) -> Unit,
     onPauseOnScreenOffChange: (Boolean) -> Unit,
     onShowNextLineChange: (Boolean) -> Unit,
     onOffsetDelta: (Long) -> Unit,
     onOffsetReset: () -> Unit,
+    onTapActionChange: (TapAction) -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -574,6 +587,34 @@ private fun SettingsCard(
                 checked = showNextLine,
                 onCheckedChange = onShowNextLineChange,
             )
+
+            HorizontalDivider()
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Ao tocar na notificação ou widget",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                IdleModeOptionRow(
+                    title = "Abrir música no Genius",
+                    subtitle = "Abre a página da faixa no Genius (ou a busca se não houver correspondência direta).",
+                    selected = tapAction == TapAction.OPEN_GENIUS,
+                    onClick = { onTapActionChange(TapAction.OPEN_GENIUS) },
+                )
+                IdleModeOptionRow(
+                    title = "Abrir LyricNotify",
+                    subtitle = "Abre esta tela de prévia e configurações.",
+                    selected = tapAction == TapAction.OPEN_APP,
+                    onClick = { onTapActionChange(TapAction.OPEN_APP) },
+                )
+                IdleModeOptionRow(
+                    title = "Abrir Spotify",
+                    subtitle = "Abre o Spotify diretamente.",
+                    selected = tapAction == TapAction.OPEN_SPOTIFY,
+                    onClick = { onTapActionChange(TapAction.OPEN_SPOTIFY) },
+                )
+            }
 
             HorizontalDivider()
 

@@ -13,6 +13,12 @@ enum class WidgetIdleMode {
     CUSTOM_TEXT,
 }
 
+enum class TapAction {
+    OPEN_GENIUS,
+    OPEN_APP,
+    OPEN_SPOTIFY,
+}
+
 data class LastPlayedSnapshot(
     val trackTitle: String = "",
     val artistName: String = "",
@@ -32,6 +38,7 @@ data class AppSettings(
     val offsetMs: Long = 0L,
     val widgetIdleMode: WidgetIdleMode = WidgetIdleMode.RANDOM_QUOTE,
     val customIdleText: String = "",
+    val tapAction: TapAction = TapAction.OPEN_GENIUS,
 )
 
 object LyricPreferences {
@@ -44,6 +51,7 @@ object LyricPreferences {
     private const val KEY_OFFSET_MS = "offset_ms"
     private const val KEY_WIDGET_IDLE_MODE = "widget_idle_mode"
     private const val KEY_CUSTOM_IDLE_TEXT = "custom_idle_text"
+    private const val KEY_TAP_ACTION = "tap_action"
 
     private const val KEY_LAST_TRACK_TITLE = "last_track_title"
     private const val KEY_LAST_TRACK_ARTIST = "last_track_artist"
@@ -100,6 +108,10 @@ object LyricPreferences {
 
     fun setCustomIdleText(context: Context, text: String) {
         update(context) { copy(customIdleText = text.take(120)) }
+    }
+
+    fun setTapAction(context: Context, action: TapAction) {
+        update(context) { copy(tapAction = action) }
     }
 
     fun adjustOffsetMs(context: Context, deltaMs: Long) {
@@ -178,6 +190,7 @@ object LyricPreferences {
             ?.putLong(KEY_OFFSET_MS, updated.offsetMs)
             ?.putString(KEY_WIDGET_IDLE_MODE, updated.widgetIdleMode.name)
             ?.putString(KEY_CUSTOM_IDLE_TEXT, updated.customIdleText)
+            ?.putString(KEY_TAP_ACTION, updated.tapAction.name)
             ?.apply()
     }
 
@@ -188,6 +201,12 @@ object LyricPreferences {
         } catch (_: IllegalArgumentException) {
             WidgetIdleMode.RANDOM_QUOTE
         }
+        val tapActionName = sp.getString(KEY_TAP_ACTION, TapAction.OPEN_GENIUS.name)
+        val tapAction = try {
+            TapAction.valueOf(tapActionName ?: TapAction.OPEN_GENIUS.name)
+        } catch (_: IllegalArgumentException) {
+            TapAction.OPEN_GENIUS
+        }
         return AppSettings(
             enabled = sp.getBoolean(KEY_ENABLED, true),
             showNotification = sp.getBoolean(KEY_SHOW_NOTIFICATION, true),
@@ -197,6 +216,7 @@ object LyricPreferences {
             offsetMs = sp.getLong(KEY_OFFSET_MS, 0L).coerceIn(MIN_OFFSET_MS, MAX_OFFSET_MS),
             widgetIdleMode = mode,
             customIdleText = sp.getString(KEY_CUSTOM_IDLE_TEXT, "").orEmpty(),
+            tapAction = tapAction,
         )
     }
 }

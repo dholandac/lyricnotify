@@ -13,8 +13,10 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.lyricnotify.app.MainActivity
+import com.lyricnotify.app.ActionLaunchActivity
 import com.lyricnotify.app.R
+import com.lyricnotify.app.data.LyricPreferences
+import com.lyricnotify.app.data.TapAction
 import com.lyricnotify.app.lyrics.TrackInfo
 
 class LyricNotificationManager(private val context: Context) {
@@ -85,7 +87,8 @@ class LyricNotificationManager(private val context: Context) {
         }
         val trackSummary = if (isPlaying) baseTrackSummary else "$baseTrackSummary • Pausado"
 
-        val stateKey = "$headline|$subtitle|$trackSummary|$isPlaying"
+        val tapAction = LyricPreferences.settings.value.tapAction
+        val stateKey = "$headline|$subtitle|$trackSummary|$isPlaying|$tapAction"
         if (!force && stateKey == lastPostedKey) return
 
         val now = SystemClock.elapsedRealtime()
@@ -94,12 +97,15 @@ class LyricNotificationManager(private val context: Context) {
         lastNotifyElapsedMs = now
         lastPostedKey = stateKey
 
-        val openAppIntent = PendingIntent.getActivity(
+        val contentIntent = PendingIntent.getActivity(
             context,
             0,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
+            ActionLaunchActivity.createIntent(
+                context = context,
+                trackTitle = track.title,
+                trackArtist = track.artist,
+                playerPackage = track.packageName,
+            ),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
@@ -112,15 +118,7 @@ class LyricNotificationManager(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val expandedBody = buildString {
-            append(headline)
-            if (showNextLine && nextLine.isNotBlank()) {
-                append("\n")
-                append(nextLine)
-            }
-        }
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_lyric_note)
             .setContentTitle(headline)
             .setContentText(subtitle)
@@ -130,7 +128,7 @@ class LyricNotificationManager(private val context: Context) {
                     .setBigContentTitle(headline)
                     .bigText(if (showNextLine && nextLine.isNotBlank()) nextLine else trackSummary),
             )
-            .setContentIntent(openAppIntent)
+            .setContentIntent(contentIntent)
             .setOngoing(isPlaying)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -139,15 +137,29 @@ class LyricNotificationManager(private val context: Context) {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .addAction(0, "Pausar letras", disableIntent)
-            .build()
 
-        // Keep expandedBody referenced cleanly if needed in future custom styling
-        if (expandedBody.isNotEmpty()) {
-            try {
-                NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
-            } catch (_: SecurityException) {
-                // Permission revoked while running
-            }
+        if (tapAction != TapAction.OPEN_GENIUS && track.title.isNotBlank()) {
+            val geniusIntent = PendingIntent.getActivity(
+                context,
+                2,
+                ActionLaunchActivity.createIntent(
+                    context = context,
+                    trackTitle = track.title,
+                    trackArtist = track.artist,
+                    playerPackage = track.packageName,
+                    overrideAction = TapAction.OPEN_GENIUS,
+                ),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(0, "Genius", geniusIntent)
+        }
+
+        val notification = builder.build()
+
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+            // Permission revoked while running
         }
     }
 

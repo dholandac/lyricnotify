@@ -7,11 +7,13 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import android.widget.RemoteViews
+import com.lyricnotify.app.ActionLaunchActivity
 import com.lyricnotify.app.MainActivity
 import com.lyricnotify.app.R
 import com.lyricnotify.app.data.AppSettings
 import com.lyricnotify.app.data.LiveLyricStateStore
 import com.lyricnotify.app.data.LyricPreferences
+import com.lyricnotify.app.data.TapAction
 import com.lyricnotify.app.data.WidgetIdleMode
 import com.lyricnotify.app.lyrics.LiveLyricState
 import com.lyricnotify.app.lyrics.LrcLibRepository
@@ -79,18 +81,48 @@ object LyricWidgetUpdater {
         if (appWidgetIds.isEmpty()) return
 
         val content = buildContent(context, state, settings)
-        val renderKey = "${content.header}|${content.statusBadge}|${content.actionIcon}|${content.currentLine}|${content.nextLine}"
+        val renderKey = listOf(
+            content.header,
+            content.statusBadge,
+            content.actionIcon.name,
+            content.currentLine,
+            content.nextLine,
+            content.trackTitle,
+            content.trackArtist,
+            content.forceOpenApp.toString(),
+            settings.tapAction.name,
+        ).joinToString("|")
+
         if (!force && renderKey == lastRenderedKey) return
         lastRenderedKey = renderKey
 
-        val openAppIntent = PendingIntent.getActivity(
-            context,
-            10,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        val rootTapIntent = if (content.forceOpenApp) {
+            PendingIntent.getActivity(
+                context,
+                10,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        } else {
+            PendingIntent.getActivity(
+                context,
+                10,
+                ActionLaunchActivity.createIntent(
+                    context = context,
+                    trackTitle = content.trackTitle,
+                    trackArtist = content.trackArtist,
+                    playerPackage = content.playerPackage,
+                    overrideAction = if (settings.tapAction == TapAction.OPEN_GENIUS && content.trackTitle.isBlank()) {
+                        TapAction.OPEN_APP
+                    } else {
+                        null
+                    },
+                ),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
 
         val refreshQuoteIntent = PendingIntent.getBroadcast(
             context,
@@ -102,7 +134,7 @@ object LyricWidgetUpdater {
         )
 
         val views = RemoteViews(context.packageName, R.layout.widget_lyric_notify).apply {
-            setOnClickPendingIntent(R.id.widget_root, openAppIntent)
+            setOnClickPendingIntent(R.id.widget_root, rootTapIntent)
             setTextViewText(R.id.widget_track_header, content.header)
             setTextViewText(R.id.widget_current_line, content.currentLine)
 
@@ -119,7 +151,7 @@ object LyricWidgetUpdater {
                 }
                 ActionIcon.PAUSE -> {
                     setImageViewResource(R.id.widget_action_icon, R.drawable.ic_pause)
-                    setOnClickPendingIntent(R.id.widget_action_icon, openAppIntent)
+                    setOnClickPendingIntent(R.id.widget_action_icon, rootTapIntent)
                     setViewVisibility(R.id.widget_action_icon, View.VISIBLE)
                 }
                 ActionIcon.REFRESH -> {
@@ -152,6 +184,10 @@ object LyricWidgetUpdater {
         val actionIcon: ActionIcon,
         val currentLine: String,
         val nextLine: String,
+        val trackTitle: String = "",
+        val trackArtist: String = "",
+        val playerPackage: String = "",
+        val forceOpenApp: Boolean = false,
     )
 
     private fun buildContent(
@@ -166,6 +202,7 @@ object LyricWidgetUpdater {
                 actionIcon = ActionIcon.NONE,
                 currentLine = "Letras pausadas",
                 nextLine = "Toque para reativar no app",
+                forceOpenApp = true,
             )
         }
 
@@ -180,6 +217,9 @@ object LyricWidgetUpdater {
                 actionIcon = if (state.isPlaying) ActionIcon.NONE else ActionIcon.PAUSE,
                 currentLine = currentLine,
                 nextLine = nextLine,
+                trackTitle = track.title,
+                trackArtist = track.artist,
+                playerPackage = track.packageName,
             )
         }
 
@@ -200,6 +240,8 @@ object LyricWidgetUpdater {
                         actionIcon = ActionIcon.REFRESH,
                         currentLine = quote.line,
                         nextLine = if (settings.showNextLine) quote.nextLine else "",
+                        trackTitle = quote.trackTitle,
+                        trackArtist = quote.artistName,
                     )
                 } else {
                     WidgetContent(
@@ -221,6 +263,8 @@ object LyricWidgetUpdater {
                         actionIcon = ActionIcon.NONE,
                         currentLine = last.currentLine.ifBlank { last.trackTitle },
                         nextLine = if (settings.showNextLine) last.nextLine else "",
+                        trackTitle = last.trackTitle,
+                        trackArtist = last.artistName,
                     )
                 } else {
                     WidgetContent(
