@@ -18,6 +18,12 @@ import com.lyricnotify.app.lyrics.LrcLibRepository
 
 object LyricWidgetUpdater {
 
+    private enum class ActionIcon {
+        NONE,
+        PAUSE,
+        REFRESH,
+    }
+
     @Volatile
     private var lastRenderedKey: String? = null
 
@@ -73,7 +79,7 @@ object LyricWidgetUpdater {
         if (appWidgetIds.isEmpty()) return
 
         val content = buildContent(context, state, settings)
-        val renderKey = "${content.header}|${content.statusBadge}|${content.badgeTriggersRefresh}|${content.currentLine}|${content.nextLine}"
+        val renderKey = "${content.header}|${content.statusBadge}|${content.actionIcon}|${content.currentLine}|${content.nextLine}"
         if (!force && renderKey == lastRenderedKey) return
         lastRenderedKey = renderKey
 
@@ -103,12 +109,24 @@ object LyricWidgetUpdater {
             if (content.statusBadge.isNotBlank()) {
                 setTextViewText(R.id.widget_status_badge, content.statusBadge)
                 setViewVisibility(R.id.widget_status_badge, View.VISIBLE)
-                setOnClickPendingIntent(
-                    R.id.widget_status_badge,
-                    if (content.badgeTriggersRefresh) refreshQuoteIntent else openAppIntent,
-                )
             } else {
                 setViewVisibility(R.id.widget_status_badge, View.GONE)
+            }
+
+            when (content.actionIcon) {
+                ActionIcon.NONE -> {
+                    setViewVisibility(R.id.widget_action_icon, View.GONE)
+                }
+                ActionIcon.PAUSE -> {
+                    setImageViewResource(R.id.widget_action_icon, R.drawable.ic_pause)
+                    setOnClickPendingIntent(R.id.widget_action_icon, openAppIntent)
+                    setViewVisibility(R.id.widget_action_icon, View.VISIBLE)
+                }
+                ActionIcon.REFRESH -> {
+                    setImageViewResource(R.id.widget_action_icon, R.drawable.ic_refresh)
+                    setOnClickPendingIntent(R.id.widget_action_icon, refreshQuoteIntent)
+                    setViewVisibility(R.id.widget_action_icon, View.VISIBLE)
+                }
             }
 
             if (content.nextLine.isNotBlank()) {
@@ -131,7 +149,7 @@ object LyricWidgetUpdater {
     private data class WidgetContent(
         val header: String,
         val statusBadge: String,
-        val badgeTriggersRefresh: Boolean,
+        val actionIcon: ActionIcon,
         val currentLine: String,
         val nextLine: String,
     )
@@ -145,7 +163,7 @@ object LyricWidgetUpdater {
             return WidgetContent(
                 header = "LyricNotify",
                 statusBadge = "Pausado",
-                badgeTriggersRefresh = false,
+                actionIcon = ActionIcon.NONE,
                 currentLine = "Letras pausadas",
                 nextLine = "Toque para reativar no app",
             )
@@ -154,16 +172,12 @@ object LyricWidgetUpdater {
         val track = state.track
         if (track != null) {
             val header = formatHeader(track.title, track.artist)
-            val currentLine = state.currentLine.ifBlank { "♪ ${track.title}" }
-            val nextLine = if (settings.showNextLine && state.nextLine.isNotBlank()) {
-                "↳ ${state.nextLine}"
-            } else {
-                ""
-            }
+            val currentLine = state.currentLine.ifBlank { track.title }
+            val nextLine = if (settings.showNextLine) state.nextLine else ""
             return WidgetContent(
                 header = header,
-                statusBadge = if (state.isPlaying) "" else "⏸",
-                badgeTriggersRefresh = false,
+                statusBadge = "",
+                actionIcon = if (state.isPlaying) ActionIcon.NONE else ActionIcon.PAUSE,
                 currentLine = currentLine,
                 nextLine = nextLine,
             )
@@ -182,21 +196,17 @@ object LyricWidgetUpdater {
                 if (quote != null) {
                     WidgetContent(
                         header = formatHeader(quote.trackTitle, quote.artistName),
-                        statusBadge = "↻",
-                        badgeTriggersRefresh = true,
+                        statusBadge = "",
+                        actionIcon = ActionIcon.REFRESH,
                         currentLine = quote.line,
-                        nextLine = if (settings.showNextLine && quote.nextLine.isNotBlank()) {
-                            "↳ ${quote.nextLine}"
-                        } else {
-                            ""
-                        },
+                        nextLine = if (settings.showNextLine) quote.nextLine else "",
                     )
                 } else {
                     WidgetContent(
                         header = "LyricNotify",
                         statusBadge = "",
-                        badgeTriggersRefresh = false,
-                        currentLine = "Pronto para ouvir ♪",
+                        actionIcon = ActionIcon.NONE,
+                        currentLine = "Pronto para ouvir",
                         nextLine = "Ouça músicas para exibir versos salvos aqui",
                     )
                 }
@@ -208,20 +218,16 @@ object LyricWidgetUpdater {
                     WidgetContent(
                         header = formatHeader(last.trackTitle, last.artistName),
                         statusBadge = "Última",
-                        badgeTriggersRefresh = false,
-                        currentLine = last.currentLine.ifBlank { "♪ ${last.trackTitle}" },
-                        nextLine = if (settings.showNextLine && last.nextLine.isNotBlank()) {
-                            "↳ ${last.nextLine}"
-                        } else {
-                            ""
-                        },
+                        actionIcon = ActionIcon.NONE,
+                        currentLine = last.currentLine.ifBlank { last.trackTitle },
+                        nextLine = if (settings.showNextLine) last.nextLine else "",
                     )
                 } else {
                     WidgetContent(
                         header = "LyricNotify",
                         statusBadge = "",
-                        badgeTriggersRefresh = false,
-                        currentLine = "Pronto para ouvir ♪",
+                        actionIcon = ActionIcon.NONE,
+                        currentLine = "Pronto para ouvir",
                         nextLine = "A última música tocada aparecerá aqui",
                     )
                 }
@@ -233,12 +239,12 @@ object LyricWidgetUpdater {
                     .lines()
                     .map { it.trim() }
                     .filter { it.isNotEmpty() }
-                val first = customLines.firstOrNull() ?: "Pronto para ouvir ♪"
+                val first = customLines.firstOrNull() ?: "Pronto para ouvir"
                 val second = customLines.getOrNull(1).orEmpty()
                 WidgetContent(
                     header = "LyricNotify",
                     statusBadge = "",
-                    badgeTriggersRefresh = false,
+                    actionIcon = ActionIcon.NONE,
                     currentLine = first,
                     nextLine = second,
                 )

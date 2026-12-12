@@ -366,13 +366,13 @@ private fun LivePreviewCard(
                 )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
-                    text = liveState.currentLine.ifBlank { "♪" },
+                    text = liveState.currentLine.ifBlank { track.title },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
                 if (liveState.nextLine.isNotBlank()) {
                     Text(
-                        text = "↳ ${liveState.nextLine}",
+                        text = liveState.nextLine,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -441,7 +441,7 @@ private fun WidgetCard(
 
             IdleModeOptionRow(
                 title = "Verso aleatório",
-                subtitle = "Trecho marcante (prioriza refrões) das músicas já ouvidas. Toque em ↻ no widget para trocar.",
+                subtitle = "Trecho marcante (prioriza refrões) das músicas já ouvidas. Toque no ícone de atualizar no widget para trocar.",
                 selected = idleMode == WidgetIdleMode.RANDOM_QUOTE,
                 onClick = { onIdleModeChange(WidgetIdleMode.RANDOM_QUOTE) },
             )
@@ -474,7 +474,7 @@ private fun WidgetCard(
                     value = customIdleText,
                     onValueChange = onCustomIdleTextChange,
                     label = { Text("Sua frase no widget") },
-                    placeholder = { Text("Ex.: Pronto para ouvir ♪") },
+                    placeholder = { Text("Ex.: Pronto para ouvir") },
                     maxLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )

@@ -45,13 +45,19 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
             android:includeFontPadding="false"
-            android:paddingStart="8dp"
-            android:paddingTop="2dp"
-            android:paddingEnd="2dp"
-            android:paddingBottom="2dp"
-            android:textColor="@color/widget_accent"
-            android:textSize="12sp"
-            android:textStyle="bold"
+            android:textColor="@color/widget_text_secondary"
+            android:textSize="11sp"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/widget_action_icon"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_marginStart="6dp"
+            android:contentDescription="@string/widget_action_description"
+            android:padding="3dp"
+            android:src="@drawable/ic_refresh"
+            android:tint="@color/widget_accent"
             android:visibility="gone" />
     </LinearLayout>
 

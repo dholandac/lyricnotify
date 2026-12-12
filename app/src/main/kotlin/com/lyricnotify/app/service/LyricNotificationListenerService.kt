@@ -330,7 +330,7 @@ class LyricNotificationListenerService : NotificationListenerService() {
                     currentLyrics = emptyList()
                     currentLoadState = LyricsLoadState.INSTRUMENTAL
                     notificationManager.dismiss()
-                    publishUiState(currentLine = "Faixa instrumental ♪", nextLine = "")
+                    publishUiState(currentLine = "Faixa instrumental", nextLine = "")
                 }
                 LyricsResult.NotFound -> {
                     currentLyrics = emptyList()
@@ -390,9 +390,9 @@ class LyricNotificationListenerService : NotificationListenerService() {
 
         val activeIndex = LrcParser.findActiveLineIndex(currentLyrics, positionMs)
         val currentText = if (activeIndex in currentLyrics.indices) {
-            currentLyrics[activeIndex].text.ifBlank { "♪" }
+            currentLyrics[activeIndex].text.ifBlank { "..." }
         } else {
-            "♪ ${track.title}"
+            track.title
         }
         val nextText = LrcParser.findNextLineText(currentLyrics, activeIndex)
 

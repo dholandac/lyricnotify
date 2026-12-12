@@ -72,17 +72,18 @@ class LyricNotificationManager(private val context: Context) {
     ) {
         if (!canPostNotifications()) return
 
-        val headline = currentLine.ifBlank { "♪ ${track.title}" }
+        val headline = currentLine.ifBlank { track.title }
         val subtitle = when {
             showNextLine && nextLine.isNotBlank() -> nextLine
             track.artist.isNotBlank() -> "${track.title} — ${track.artist}"
             else -> track.title
         }
-        val trackSummary = if (track.artist.isNotBlank()) {
+        val baseTrackSummary = if (track.artist.isNotBlank()) {
             "${track.title} • ${track.artist}"
         } else {
             track.title
         }
+        val trackSummary = if (isPlaying) baseTrackSummary else "$baseTrackSummary • Pausado"
 
         val stateKey = "$headline|$subtitle|$trackSummary|$isPlaying"
         if (!force && stateKey == lastPostedKey) return
@@ -121,13 +122,13 @@ class LyricNotificationManager(private val context: Context) {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_lyric_note)
-            .setContentTitle(if (isPlaying) headline else "⏸ $headline")
+            .setContentTitle(headline)
             .setContentText(subtitle)
             .setSubText(trackSummary)
             .setStyle(
                 NotificationCompat.BigTextStyle()
-                    .setBigContentTitle(if (isPlaying) headline else "⏸ $headline")
-                    .bigText(if (showNextLine && nextLine.isNotBlank()) "↳ $nextLine" else trackSummary),
+                    .setBigContentTitle(headline)
+                    .bigText(if (showNextLine && nextLine.isNotBlank()) nextLine else trackSummary),
             )
             .setContentIntent(openAppIntent)
             .setOngoing(isPlaying)
@@ -156,7 +157,7 @@ class LyricNotificationManager(private val context: Context) {
                 title = "Exemplo de música",
                 artist = "LyricNotify",
             ),
-            currentLine = "♪ Este é o verso atual da música",
+            currentLine = "Este é o verso atual da música",
             nextLine = "E aqui aparece o próximo verso sincronizado",
             showNextLine = true,
             isPlaying = false,
