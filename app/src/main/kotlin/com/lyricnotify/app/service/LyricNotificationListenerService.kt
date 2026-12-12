@@ -23,6 +23,7 @@ import com.lyricnotify.app.lyrics.LyricsLoadState
 import com.lyricnotify.app.lyrics.LyricsResult
 import com.lyricnotify.app.lyrics.TrackInfo
 import com.lyricnotify.app.notification.LyricNotificationManager
+import com.lyricnotify.app.widget.LyricWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -124,10 +125,21 @@ class LyricNotificationListenerService : NotificationListenerService() {
                 if (!updated.enabled) {
                     syncJob?.cancel()
                     notificationManager.dismiss()
-                } else if (filterChanged) {
-                    refreshActiveSessions()
+                    LyricWidgetUpdater.updateAll(
+                        context = this@LyricNotificationListenerService,
+                        state = LiveLyricStateStore.state.value,
+                        settings = updated,
+                        force = true,
+                    )
                 } else {
-                    resyncNow(forceNotification = true)
+                    if (!updated.showNotification) {
+                        notificationManager.dismiss()
+                    }
+                    if (filterChanged) {
+                        refreshActiveSessions()
+                    } else {
+                        resyncNow(forceNotification = true)
+                    }
                 }
             }
         }
@@ -155,6 +167,12 @@ class LyricNotificationListenerService : NotificationListenerService() {
         detachController()
         notificationManager.dismiss()
         LiveLyricStateStore.update { LiveLyricState(listenerConnected = false) }
+        LyricWidgetUpdater.updateAll(
+            context = this,
+            state = LiveLyricStateStore.state.value,
+            settings = settings,
+            force = true,
+        )
     }
 
     override fun onDestroy() {
@@ -171,6 +189,13 @@ class LyricNotificationListenerService : NotificationListenerService() {
         }
         detachController()
         notificationManager.dismiss()
+        LiveLyricStateStore.update { LiveLyricState(listenerConnected = false) }
+        LyricWidgetUpdater.updateAll(
+            context = this,
+            state = LiveLyricStateStore.state.value,
+            settings = settings,
+            force = true,
+        )
         serviceScope.cancel()
     }
 
@@ -353,9 +378,9 @@ class LyricNotificationListenerService : NotificationListenerService() {
         }
         val nextText = LrcParser.findNextLineText(currentLyrics, activeIndex)
 
-        publishUiState(currentLine = currentText, nextLine = nextText)
+        publishUiState(currentLine = currentText, nextLine = nextText, forceWidget = forceNotification)
 
-        if (settings.enabled && (isScreenInteractive || !settings.pauseOnScreenOff)) {
+        if (settings.enabled && settings.showNotification && (isScreenInteractive || !settings.pauseOnScreenOff)) {
             notificationManager.showLyric(
                 track = track,
                 currentLine = currentText,
@@ -364,7 +389,7 @@ class LyricNotificationListenerService : NotificationListenerService() {
                 isPlaying = playing,
                 force = forceNotification,
             )
-        } else if (!settings.enabled) {
+        } else if (!settings.enabled || !settings.showNotification) {
             notificationManager.dismiss()
         }
 
@@ -389,7 +414,11 @@ class LyricNotificationListenerService : NotificationListenerService() {
         return state?.state == PlaybackState.STATE_PLAYING
     }
 
-    private fun publishUiState(currentLine: String, nextLine: String) {
+    private fun publishUiState(
+        currentLine: String,
+        nextLine: String,
+        forceWidget: Boolean = false,
+    ) {
         LiveLyricStateStore.update {
             it.copy(
                 listenerConnected = true,
@@ -399,6 +428,14 @@ class LyricNotificationListenerService : NotificationListenerService() {
                 currentLine = currentLine,
                 nextLine = nextLine,
                 errorMessage = currentError,
+            )
+        }
+        if (isScreenInteractive || !settings.pauseOnScreenOff || !settings.enabled || currentTrack == null) {
+            LyricWidgetUpdater.updateAll(
+                context = this,
+                state = LiveLyricStateStore.state.value,
+                settings = settings,
+                force = forceWidget,
             )
         }
     }

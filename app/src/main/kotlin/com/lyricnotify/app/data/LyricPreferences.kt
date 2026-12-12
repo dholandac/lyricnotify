@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class AppSettings(
     val enabled: Boolean = true,
+    val showNotification: Boolean = true,
     val onlySpotify: Boolean = true,
     val pauseOnScreenOff: Boolean = true,
     val showNextLine: Boolean = true,
@@ -17,6 +18,7 @@ data class AppSettings(
 object LyricPreferences {
     private const val PREFS_NAME = "lyric_notify_prefs"
     private const val KEY_ENABLED = "enabled"
+    private const val KEY_SHOW_NOTIFICATION = "show_notification"
     private const val KEY_ONLY_SPOTIFY = "only_spotify"
     private const val KEY_PAUSE_ON_SCREEN_OFF = "pause_on_screen_off"
     private const val KEY_SHOW_NEXT_LINE = "show_next_line"
@@ -43,6 +45,10 @@ object LyricPreferences {
 
     fun setEnabled(context: Context, enabled: Boolean) {
         update(context) { copy(enabled = enabled) }
+    }
+
+    fun setShowNotification(context: Context, show: Boolean) {
+        update(context) { copy(showNotification = show) }
     }
 
     fun setOnlySpotify(context: Context, onlySpotify: Boolean) {
@@ -74,6 +80,7 @@ object LyricPreferences {
         _settings.value = updated
         prefs?.edit()
             ?.putBoolean(KEY_ENABLED, updated.enabled)
+            ?.putBoolean(KEY_SHOW_NOTIFICATION, updated.showNotification)
             ?.putBoolean(KEY_ONLY_SPOTIFY, updated.onlySpotify)
             ?.putBoolean(KEY_PAUSE_ON_SCREEN_OFF, updated.pauseOnScreenOff)
             ?.putBoolean(KEY_SHOW_NEXT_LINE, updated.showNextLine)
@@ -84,6 +91,7 @@ object LyricPreferences {
     private fun readFrom(sp: SharedPreferences): AppSettings {
         return AppSettings(
             enabled = sp.getBoolean(KEY_ENABLED, true),
+            showNotification = sp.getBoolean(KEY_SHOW_NOTIFICATION, true),
             onlySpotify = sp.getBoolean(KEY_ONLY_SPOTIFY, true),
             pauseOnScreenOff = sp.getBoolean(KEY_PAUSE_ON_SCREEN_OFF, true),
             showNextLine = sp.getBoolean(KEY_SHOW_NEXT_LINE, true),

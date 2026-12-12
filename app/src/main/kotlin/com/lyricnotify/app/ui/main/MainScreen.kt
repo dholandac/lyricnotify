@@ -58,6 +58,7 @@ import com.lyricnotify.app.lyrics.LrcLibRepository
 import com.lyricnotify.app.lyrics.LyricsLoadState
 import com.lyricnotify.app.notification.LyricNotificationManager
 import com.lyricnotify.app.service.LyricNotificationListenerService
+import com.lyricnotify.app.widget.LyricWidgetUpdater
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,6 +74,7 @@ fun MainScreen() {
 
     var hasListenerAccess by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
     var hasPostPermission by remember { mutableStateOf(hasPostNotificationPermission(context)) }
+    var hasActiveWidget by remember { mutableStateOf(LyricWidgetUpdater.hasActiveWidgets(context)) }
 
     val postPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -85,6 +87,7 @@ fun MainScreen() {
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasListenerAccess = isNotificationListenerEnabled(context)
                 hasPostPermission = hasPostNotificationPermission(context)
+                hasActiveWidget = LyricWidgetUpdater.hasActiveWidgets(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -147,11 +150,27 @@ fun MainScreen() {
                 enabled = settings.enabled,
             )
 
+            WidgetCard(
+                hasActiveWidget = hasActiveWidget,
+                onPinWidget = {
+                    val requested = LyricWidgetUpdater.requestPinWidget(context)
+                    scope.launch {
+                        if (requested) {
+                            snackbarHostState.showSnackbar("Confirme na tela inicial para adicionar o widget.")
+                        } else {
+                            snackbarHostState.showSnackbar("Adicione pelo menu de widgets da sua tela inicial.")
+                        }
+                    }
+                },
+            )
+
             SettingsCard(
+                showNotification = settings.showNotification,
                 onlySpotify = settings.onlySpotify,
                 pauseOnScreenOff = settings.pauseOnScreenOff,
                 showNextLine = settings.showNextLine,
                 offsetMs = settings.offsetMs,
+                onShowNotificationChange = { LyricPreferences.setShowNotification(context, it) },
                 onOnlySpotifyChange = { LyricPreferences.setOnlySpotify(context, it) },
                 onPauseOnScreenOffChange = { LyricPreferences.setPauseOnScreenOff(context, it) },
                 onShowNextLineChange = { LyricPreferences.setShowNextLine(context, it) },
@@ -329,11 +348,54 @@ private fun LivePreviewCard(
 }
 
 @Composable
+private fun WidgetCard(
+    hasActiveWidget: Boolean,
+    onPinWidget: () -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Widget na tela inicial",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = if (hasActiveWidget) "Ativo" else "Disponível",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Text(
+                text = "Adicione um widget redimensionável na sua tela principal para acompanhar a letra sincronizada em tempo real.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FilledTonalButton(
+                onClick = onPinWidget,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (hasActiveWidget) "Adicionar outro widget" else "Adicionar à tela inicial")
+            }
+        }
+    }
+}
+
+@Composable
 private fun SettingsCard(
+    showNotification: Boolean,
     onlySpotify: Boolean,
     pauseOnScreenOff: Boolean,
     showNextLine: Boolean,
     offsetMs: Long,
+    onShowNotificationChange: (Boolean) -> Unit,
     onOnlySpotifyChange: (Boolean) -> Unit,
     onPauseOnScreenOffChange: (Boolean) -> Unit,
     onShowNextLineChange: (Boolean) -> Unit,
@@ -350,6 +412,15 @@ private fun SettingsCard(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
+
+            SettingSwitchRow(
+                title = "Mostrar na notificação",
+                subtitle = "Desative se quiser exibir a letra apenas no widget da tela inicial.",
+                checked = showNotification,
+                onCheckedChange = onShowNotificationChange,
+            )
+
+            HorizontalDivider()
 
             SettingSwitchRow(
                 title = "Apenas Spotify",

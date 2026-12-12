@@ -3,4 +3,7 @@
     <string name="notification_listener_label">LyricNotify (Leitor de mídia)</string>
     <string name="notification_channel_name">Letras sincronizadas</string>
     <string name="notification_channel_description">Exibe o verso atual da música tocando sem som ou vibração</string>
+    <string name="widget_description">Exibe a letra sincronizada da música tocando na tela inicial</string>
+    <string name="widget_idle_header">LyricNotify</string>
+    <string name="widget_idle_body">Nenhuma música tocando</string>
 </resources>

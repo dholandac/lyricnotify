@@ -13,6 +13,8 @@ App Android leve (Kotlin + Jetpack Compose) que exibe a letra sincronizada da m�
 
 ## Recursos
 
+- **Widget redimensionável para a tela inicial** (com suporte a cores dinâmicas Material You no Android 12+ e botão para adicionar direto pelo app).
+- Opção **Mostrar na notificação** independente (use notificação, widget ou ambos juntos).
 - Filtro opcional **Apenas Spotify** (desative para funcionar também com YouTube Music, Deezer etc.).
 - Exibição do verso atual + próximo verso na notificação (inclusive na tela de bloqueio).
 - Ajuste de sincronia (`offset`) em passos de `±250 ms` (útil para fones Bluetooth).
