@@ -1,10 +1,115 @@
 <resources>
     <string name="app_name">LyricNotify</string>
-    <string name="notification_listener_label">LyricNotify (Leitor de mídia)</string>
-    <string name="notification_channel_name">Letras sincronizadas</string>
-    <string name="notification_channel_description">Exibe o verso atual da música tocando sem som ou vibração</string>
-    <string name="widget_description">Exibe a letra sincronizada da música tocando na tela inicial</string>
+    <string name="app_subtitle">Synced lyrics in your notification</string>
+    <string name="notification_listener_label">LyricNotify (Media reader)</string>
+    <string name="notification_channel_name">Synced lyrics</string>
+    <string name="notification_channel_description">Displays the current lyric line silently without sound or vibration</string>
+
+    <!-- Permissions -->
+    <string name="permissions_ready_title">Permissions ready</string>
+    <string name="permissions_needed_title">Required permissions</string>
+    <string name="permissions_ready_body">LyricNotify can detect songs playing on Spotify and update your notification and widget automatically.</string>
+    <string name="permission_listener_step">1. Enable Notification Access to detect the active song and playback position.</string>
+    <string name="permission_listener_button">Open notification access</string>
+    <string name="permission_post_step">2. Allow LyricNotify to display the live lyric notification.</string>
+    <string name="permission_post_button">Allow notifications</string>
+
+    <!-- Live preview -->
+    <string name="now_playing_title">Now playing</string>
+    <string name="status_disabled">Disabled</string>
+    <string name="status_waiting_service">Waiting for service...</string>
+    <string name="status_no_track">No song detected</string>
+    <string name="status_loading">Fetching lyrics from LRCLIB...</string>
+    <string name="status_syncing">Syncing live</string>
+    <string name="status_paused">Paused</string>
+    <string name="status_instrumental">Instrumental</string>
+    <string name="status_plain_only">Unsynced lyrics only</string>
+    <string name="status_not_found">Lyrics not found</string>
+    <string name="status_error">Failed to load lyrics</string>
+    <string name="status_ready">Ready</string>
+    <string name="now_playing_empty_hint">Play a song on Spotify to see synced lyrics here, in your notification, and on the home screen widget.</string>
+    <string name="lyrics_loading_line">Fetching lyrics...</string>
+    <string name="lyrics_plain_only_line">Lyrics without timing data</string>
+    <string name="lyrics_instrumental_line">Instrumental track</string>
+    <string name="lyrics_not_found_line">Lyrics not found on LRCLIB</string>
+    <string name="lyrics_error_line">Could not fetch lyrics</string>
+
+    <!-- Widget -->
+    <string name="widget_description">Displays real-time synced lyrics on your home screen</string>
     <string name="widget_idle_header">LyricNotify</string>
-    <string name="widget_idle_body">Pronto para ouvir</string>
-    <string name="widget_action_description">Ação do widget</string>
+    <string name="widget_idle_body">Ready to listen</string>
+    <string name="widget_action_description">Widget action</string>
+    <string name="widget_paused_badge">Paused</string>
+    <string name="widget_paused_title">Lyrics paused</string>
+    <string name="widget_paused_subtitle">Tap to re-enable in the app</string>
+    <string name="widget_last_badge">Last</string>
+    <string name="widget_empty_random_subtitle">Play songs to show saved lines here</string>
+    <string name="widget_empty_last_subtitle">Your last played song will appear here</string>
+
+    <string name="widget_title">Home screen widget</string>
+    <string name="widget_status_active">Active</string>
+    <string name="widget_status_available">Available</string>
+    <string name="widget_description_card">Add a resizable widget to your home screen to follow synced lyrics in real time.</string>
+    <string name="widget_add_button">Add to home screen</string>
+    <string name="widget_add_another_button">Add another widget</string>
+    <string name="widget_pin_requested">Confirm on your home screen to place the widget.</string>
+    <string name="widget_pin_manual_hint">Add it from your launcher\'s widget picker.</string>
+    <string name="widget_idle_section_title">When nothing is playing</string>
+    <string name="widget_idle_random_title">Random lyric quote</string>
+    <string name="widget_idle_random_subtitle">Memorable lines (prioritizes choruses) from cached songs. Tap refresh on the widget to shuffle.</string>
+    <string name="widget_shuffle_button">Shuffle new lyric now</string>
+    <string name="widget_shuffle_success">New lyric picked for the widget!</string>
+    <string name="widget_shuffle_empty">Play at least one song with synced lyrics first.</string>
+    <string name="widget_idle_last_title">Last played song</string>
+    <string name="widget_idle_last_subtitle">Keeps the last played track and lyric line visible.</string>
+    <string name="widget_idle_custom_title">Custom phrase</string>
+    <string name="widget_idle_custom_subtitle">Displays your own text (a line break becomes the subtitle).</string>
+    <string name="widget_custom_label">Your widget phrase</string>
+    <string name="widget_custom_placeholder">e.g. Ready to listen</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="setting_show_notification_title">Show in notification</string>
+    <string name="setting_show_notification_subtitle">Turn off if you only want lyrics on the home screen widget.</string>
+    <string name="setting_only_spotify_title">Spotify only</string>
+    <string name="setting_only_spotify_subtitle">Turn off to also work with YouTube Music, Deezer, and other players.</string>
+    <string name="setting_battery_title">Save battery when screen is off</string>
+    <string name="setting_battery_subtitle">Pauses updates while the screen is off and re-syncs immediately on wake.</string>
+    <string name="setting_next_line_title">Show next line</string>
+    <string name="setting_next_line_subtitle">Displays the upcoming lyric line right below the current one.</string>
+    <string name="setting_watch_mode_title">Watch mode (experimental)</string>
+    <string name="setting_watch_mode_subtitle">Mirrors the current lyric as media title for smartwatch music controls (stays active with screen off).</string>
+
+    <string name="setting_tap_action_title">When tapping notification or widget</string>
+    <string name="tap_action_genius_title">Open song on Genius</string>
+    <string name="tap_action_genius_subtitle">Opens the song page on Genius (falls back to search if no direct match).</string>
+    <string name="tap_action_app_title">Open LyricNotify</string>
+    <string name="tap_action_app_subtitle">Opens this preview and settings screen.</string>
+    <string name="tap_action_spotify_title">Open Spotify</string>
+    <string name="tap_action_spotify_subtitle">Launches Spotify directly.</string>
+
+    <string name="setting_language_title">App language</string>
+    <string name="language_system">System</string>
+    <string name="language_portuguese">Português</string>
+    <string name="language_english">English</string>
+
+    <string name="setting_offset_title">Sync offset: %1$s ms</string>
+    <string name="setting_offset_subtitle">Use positive values if lyrics appear late (common on Bluetooth headphones).</string>
+
+    <!-- Actions & feedback -->
+    <string name="action_test_notification">Test notification</string>
+    <string name="action_clear_cache">Clear cache</string>
+    <string name="snackbar_allow_notifications_first">Allow notifications before testing.</string>
+    <string name="snackbar_sample_sent">Sample notification sent!</string>
+    <string name="snackbar_cache_cleared">Lyrics cache cleared.</string>
+
+    <!-- Notification & launch -->
+    <string name="notification_paused_suffix">Paused</string>
+    <string name="notification_action_pause">Pause lyrics</string>
+    <string name="notification_action_genius">Genius</string>
+    <string name="sample_track_title">Sample song</string>
+    <string name="sample_current_line">This is the current lyric line</string>
+    <string name="sample_next_line">And the next synced line appears here</string>
+    <string name="toast_spotify_not_found">Spotify was not found on this device.</string>
+    <string name="toast_browser_not_found">No browser found to open Genius.</string>
 </resources>

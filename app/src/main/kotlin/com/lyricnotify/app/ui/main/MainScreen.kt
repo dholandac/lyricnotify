@@ -25,6 +25,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -54,7 +55,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.lyricnotify.app.R
+import com.lyricnotify.app.data.AppLanguage
 import com.lyricnotify.app.data.LiveLyricStateStore
+import com.lyricnotify.app.data.LocaleHelper
 import com.lyricnotify.app.data.LyricPreferences
 import com.lyricnotify.app.data.TapAction
 import com.lyricnotify.app.data.WidgetIdleMode
@@ -76,6 +80,9 @@ fun MainScreen() {
 
     val settings by LyricPreferences.settings.collectAsState()
     val liveState by LiveLyricStateStore.state.collectAsState()
+    val loc = remember(context, settings.language) {
+        LocaleHelper.localizedContext(context, settings.language)
+    }
 
     var hasListenerAccess by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
     var hasPostPermission by remember { mutableStateOf(hasPostNotificationPermission(context)) }
@@ -104,9 +111,9 @@ fun MainScreen() {
             TopAppBar(
                 title = {
                     Column {
-                        Text("LyricNotify", fontWeight = FontWeight.Bold)
+                        Text(loc.getString(R.string.app_name), fontWeight = FontWeight.Bold)
                         Text(
-                            text = "Letras sincronizadas na notificação",
+                            text = loc.getString(R.string.app_subtitle),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -132,6 +139,7 @@ fun MainScreen() {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             PermissionsCard(
+                loc = loc,
                 hasListenerAccess = hasListenerAccess,
                 hasPostPermission = hasPostPermission,
                 onOpenListenerSettings = {
@@ -151,22 +159,25 @@ fun MainScreen() {
             )
 
             LivePreviewCard(
+                loc = loc,
                 liveState = liveState,
                 enabled = settings.enabled,
             )
 
             WidgetCard(
+                loc = loc,
                 hasActiveWidget = hasActiveWidget,
                 idleMode = settings.widgetIdleMode,
                 customIdleText = settings.customIdleText,
                 onPinWidget = {
                     val requested = LyricWidgetUpdater.requestPinWidget(context)
                     scope.launch {
-                        if (requested) {
-                            snackbarHostState.showSnackbar("Confirme na tela inicial para adicionar o widget.")
+                        val msg = if (requested) {
+                            loc.getString(R.string.widget_pin_requested)
                         } else {
-                            snackbarHostState.showSnackbar("Adicione pelo menu de widgets da sua tela inicial.")
+                            loc.getString(R.string.widget_pin_manual_hint)
                         }
+                        snackbarHostState.showSnackbar(msg)
                     }
                 },
                 onIdleModeChange = { mode ->
@@ -190,22 +201,26 @@ fun MainScreen() {
                 onShuffleQuote = {
                     val shuffled = LyricWidgetUpdater.shuffleQuoteAndRefresh(context)
                     scope.launch {
-                        if (shuffled) {
-                            snackbarHostState.showSnackbar("Novo verso sorteado no widget!")
+                        val msg = if (shuffled) {
+                            loc.getString(R.string.widget_shuffle_success)
                         } else {
-                            snackbarHostState.showSnackbar("Ouça ao menos uma música com letra para sortear versos.")
+                            loc.getString(R.string.widget_shuffle_empty)
                         }
+                        snackbarHostState.showSnackbar(msg)
                     }
                 },
             )
 
             SettingsCard(
+                loc = loc,
                 showNotification = settings.showNotification,
                 onlySpotify = settings.onlySpotify,
                 pauseOnScreenOff = settings.pauseOnScreenOff,
                 showNextLine = settings.showNextLine,
                 offsetMs = settings.offsetMs,
                 tapAction = settings.tapAction,
+                watchMode = settings.watchMode,
+                language = settings.language,
                 onShowNotificationChange = { LyricPreferences.setShowNotification(context, it) },
                 onOnlySpotifyChange = { LyricPreferences.setOnlySpotify(context, it) },
                 onPauseOnScreenOffChange = { LyricPreferences.setPauseOnScreenOff(context, it) },
@@ -214,6 +229,17 @@ fun MainScreen() {
                 onOffsetReset = { LyricPreferences.resetOffsetMs(context) },
                 onTapActionChange = { action ->
                     LyricPreferences.setTapAction(context, action)
+                    LyricWidgetUpdater.updateAll(
+                        context = context,
+                        state = LiveLyricStateStore.state.value,
+                        settings = LyricPreferences.settings.value,
+                        force = true,
+                    )
+                },
+                onWatchModeChange = { LyricPreferences.setWatchMode(context, it) },
+                onLanguageChange = { newLang ->
+                    LyricPreferences.setLanguage(context, newLang)
+                    LyricNotificationManager(context).ensureChannel()
                     LyricWidgetUpdater.updateAll(
                         context = context,
                         state = LiveLyricStateStore.state.value,
@@ -231,18 +257,18 @@ fun MainScreen() {
                     onClick = {
                         if (!hasPostPermission) {
                             scope.launch {
-                                snackbarHostState.showSnackbar("Permita notificações antes de testar.")
+                                snackbarHostState.showSnackbar(loc.getString(R.string.snackbar_allow_notifications_first))
                             }
                         } else {
                             LyricNotificationManager(context).showSampleNotification()
                             scope.launch {
-                                snackbarHostState.showSnackbar("Notificação de exemplo enviada!")
+                                snackbarHostState.showSnackbar(loc.getString(R.string.snackbar_sample_sent))
                             }
                         }
                     },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Testar notificação")
+                    Text(loc.getString(R.string.action_test_notification))
                 }
 
                 OutlinedButton(
@@ -256,12 +282,12 @@ fun MainScreen() {
                             force = true,
                         )
                         scope.launch {
-                            snackbarHostState.showSnackbar("Cache de letras limpo.")
+                            snackbarHostState.showSnackbar(loc.getString(R.string.snackbar_cache_cleared))
                         }
                     },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Limpar cache")
+                    Text(loc.getString(R.string.action_clear_cache))
                 }
             }
 
@@ -272,6 +298,7 @@ fun MainScreen() {
 
 @Composable
 private fun PermissionsCard(
+    loc: Context,
     hasListenerAccess: Boolean,
     hasPostPermission: Boolean,
     onOpenListenerSettings: () -> Unit,
@@ -293,33 +320,35 @@ private fun PermissionsCard(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = if (allGranted) "Permissões prontas" else "Permissões necessárias",
+                text = loc.getString(
+                    if (allGranted) R.string.permissions_ready_title else R.string.permissions_needed_title,
+                ),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
 
             if (allGranted) {
                 Text(
-                    text = "O LyricNotify já pode detectar músicas do Spotify e atualizar a notificação automaticamente.",
+                    text = loc.getString(R.string.permissions_ready_body),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             } else {
                 if (!hasListenerAccess) {
                     Text(
-                        text = "1. Ative o Acesso a notificações para detectar a música e o tempo atual no Spotify.",
+                        text = loc.getString(R.string.permission_listener_step),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Button(onClick = onOpenListenerSettings) {
-                        Text("Abrir acesso a notificações")
+                        Text(loc.getString(R.string.permission_listener_button))
                     }
                 }
                 if (!hasPostPermission) {
                     Text(
-                        text = "2. Permita que o LyricNotify exiba a notificação com o verso atual.",
+                        text = loc.getString(R.string.permission_post_step),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Button(onClick = onRequestPostPermission) {
-                        Text("Permitir notificações")
+                        Text(loc.getString(R.string.permission_post_button))
                     }
                 }
             }
@@ -329,6 +358,7 @@ private fun PermissionsCard(
 
 @Composable
 private fun LivePreviewCard(
+    loc: Context,
     liveState: LiveLyricState,
     enabled: Boolean,
 ) {
@@ -338,17 +368,17 @@ private fun LivePreviewCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val statusLabel = when {
-                !enabled -> "Desativado"
-                !liveState.listenerConnected -> "Aguardando serviço conectar..."
-                liveState.track == null -> "Nenhuma música detectada"
-                liveState.loadState == LyricsLoadState.LOADING -> "Buscando letra no LRCLIB..."
-                liveState.loadState == LyricsLoadState.SYNCED && liveState.isPlaying -> "Sincronizando ao vivo"
-                liveState.loadState == LyricsLoadState.SYNCED -> "Pausado"
-                liveState.loadState == LyricsLoadState.INSTRUMENTAL -> "Instrumental"
-                liveState.loadState == LyricsLoadState.PLAIN_ONLY -> "Somente letra sem tempo"
-                liveState.loadState == LyricsLoadState.NOT_FOUND -> "Letra não encontrada"
-                liveState.loadState == LyricsLoadState.ERROR -> "Erro ao buscar letra"
-                else -> "Pronto"
+                !enabled -> loc.getString(R.string.status_disabled)
+                !liveState.listenerConnected -> loc.getString(R.string.status_waiting_service)
+                liveState.track == null -> loc.getString(R.string.status_no_track)
+                liveState.loadState == LyricsLoadState.LOADING -> loc.getString(R.string.status_loading)
+                liveState.loadState == LyricsLoadState.SYNCED && liveState.isPlaying -> loc.getString(R.string.status_syncing)
+                liveState.loadState == LyricsLoadState.SYNCED -> loc.getString(R.string.status_paused)
+                liveState.loadState == LyricsLoadState.INSTRUMENTAL -> loc.getString(R.string.status_instrumental)
+                liveState.loadState == LyricsLoadState.PLAIN_ONLY -> loc.getString(R.string.status_plain_only)
+                liveState.loadState == LyricsLoadState.NOT_FOUND -> loc.getString(R.string.status_not_found)
+                liveState.loadState == LyricsLoadState.ERROR -> loc.getString(R.string.status_error)
+                else -> loc.getString(R.string.status_ready)
             }
 
             Row(
@@ -357,7 +387,7 @@ private fun LivePreviewCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Tocando agora",
+                    text = loc.getString(R.string.now_playing_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -376,21 +406,35 @@ private fun LivePreviewCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                val primaryLine = when (liveState.loadState) {
+                    LyricsLoadState.SYNCED -> liveState.currentLine.ifBlank { track.title }
+                    LyricsLoadState.LOADING -> loc.getString(R.string.lyrics_loading_line)
+                    LyricsLoadState.PLAIN_ONLY -> loc.getString(R.string.lyrics_plain_only_line)
+                    LyricsLoadState.INSTRUMENTAL -> loc.getString(R.string.lyrics_instrumental_line)
+                    LyricsLoadState.NOT_FOUND -> loc.getString(R.string.lyrics_not_found_line)
+                    LyricsLoadState.ERROR -> loc.getString(R.string.lyrics_error_line)
+                    LyricsLoadState.IDLE -> track.title
+                }
+                val secondaryLine = when (liveState.loadState) {
+                    LyricsLoadState.SYNCED -> liveState.nextLine
+                    LyricsLoadState.ERROR -> liveState.errorMessage.orEmpty()
+                    else -> ""
+                }
                 Text(
-                    text = liveState.currentLine.ifBlank { track.title },
+                    text = primaryLine,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
-                if (liveState.nextLine.isNotBlank()) {
+                if (secondaryLine.isNotBlank()) {
                     Text(
-                        text = liveState.nextLine,
+                        text = secondaryLine,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             } else {
                 Text(
-                    text = "Dê play em uma música no Spotify para ver a letra sincronizar aqui e na barra de notificações.",
+                    text = loc.getString(R.string.now_playing_empty_hint),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -401,6 +445,7 @@ private fun LivePreviewCard(
 
 @Composable
 private fun WidgetCard(
+    loc: Context,
     hasActiveWidget: Boolean,
     idleMode: WidgetIdleMode,
     customIdleText: String,
@@ -420,18 +465,20 @@ private fun WidgetCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Widget na tela inicial",
+                    text = loc.getString(R.string.widget_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = if (hasActiveWidget) "Ativo" else "Disponível",
+                    text = loc.getString(
+                        if (hasActiveWidget) R.string.widget_status_active else R.string.widget_status_available,
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
             Text(
-                text = "Adicione um widget redimensionável na sua tela principal para acompanhar a letra sincronizada em tempo real.",
+                text = loc.getString(R.string.widget_description_card),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -439,20 +486,24 @@ private fun WidgetCard(
                 onClick = onPinWidget,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (hasActiveWidget) "Adicionar outro widget" else "Adicionar à tela inicial")
+                Text(
+                    loc.getString(
+                        if (hasActiveWidget) R.string.widget_add_another_button else R.string.widget_add_button,
+                    ),
+                )
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
 
             Text(
-                text = "Quando não estiver tocando",
+                text = loc.getString(R.string.widget_idle_section_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
 
-            IdleModeOptionRow(
-                title = "Verso aleatório",
-                subtitle = "Trecho marcante (prioriza refrões) das músicas já ouvidas. Toque no ícone de atualizar no widget para trocar.",
+            OptionRadioRow(
+                title = loc.getString(R.string.widget_idle_random_title),
+                subtitle = loc.getString(R.string.widget_idle_random_subtitle),
                 selected = idleMode == WidgetIdleMode.RANDOM_QUOTE,
                 onClick = { onIdleModeChange(WidgetIdleMode.RANDOM_QUOTE) },
             )
@@ -462,20 +513,20 @@ private fun WidgetCard(
                     onClick = onShuffleQuote,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Sortear novo verso agora")
+                    Text(loc.getString(R.string.widget_shuffle_button))
                 }
             }
 
-            IdleModeOptionRow(
-                title = "Última música tocada",
-                subtitle = "Mantém a última faixa e o último trecho exibidos.",
+            OptionRadioRow(
+                title = loc.getString(R.string.widget_idle_last_title),
+                subtitle = loc.getString(R.string.widget_idle_last_subtitle),
                 selected = idleMode == WidgetIdleMode.LAST_TRACK,
                 onClick = { onIdleModeChange(WidgetIdleMode.LAST_TRACK) },
             )
 
-            IdleModeOptionRow(
-                title = "Frase personalizada",
-                subtitle = "Exibe o texto que você escolher (quebra de linha vira subtítulo).",
+            OptionRadioRow(
+                title = loc.getString(R.string.widget_idle_custom_title),
+                subtitle = loc.getString(R.string.widget_idle_custom_subtitle),
                 selected = idleMode == WidgetIdleMode.CUSTOM_TEXT,
                 onClick = { onIdleModeChange(WidgetIdleMode.CUSTOM_TEXT) },
             )
@@ -484,8 +535,8 @@ private fun WidgetCard(
                 OutlinedTextField(
                     value = customIdleText,
                     onValueChange = onCustomIdleTextChange,
-                    label = { Text("Sua frase no widget") },
-                    placeholder = { Text("Ex.: Pronto para ouvir") },
+                    label = { Text(loc.getString(R.string.widget_custom_label)) },
+                    placeholder = { Text(loc.getString(R.string.widget_custom_placeholder)) },
                     maxLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -495,7 +546,7 @@ private fun WidgetCard(
 }
 
 @Composable
-private fun IdleModeOptionRow(
+private fun OptionRadioRow(
     title: String,
     subtitle: String,
     selected: Boolean,
@@ -529,12 +580,15 @@ private fun IdleModeOptionRow(
 
 @Composable
 private fun SettingsCard(
+    loc: Context,
     showNotification: Boolean,
     onlySpotify: Boolean,
     pauseOnScreenOff: Boolean,
     showNextLine: Boolean,
     offsetMs: Long,
     tapAction: TapAction,
+    watchMode: Boolean,
+    language: AppLanguage,
     onShowNotificationChange: (Boolean) -> Unit,
     onOnlySpotifyChange: (Boolean) -> Unit,
     onPauseOnScreenOffChange: (Boolean) -> Unit,
@@ -542,6 +596,8 @@ private fun SettingsCard(
     onOffsetDelta: (Long) -> Unit,
     onOffsetReset: () -> Unit,
     onTapActionChange: (TapAction) -> Unit,
+    onWatchModeChange: (Boolean) -> Unit,
+    onLanguageChange: (AppLanguage) -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -549,14 +605,14 @@ private fun SettingsCard(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Configurações",
+                text = loc.getString(R.string.settings_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
 
             SettingSwitchRow(
-                title = "Mostrar na notificação",
-                subtitle = "Desative se quiser exibir a letra apenas no widget da tela inicial.",
+                title = loc.getString(R.string.setting_show_notification_title),
+                subtitle = loc.getString(R.string.setting_show_notification_subtitle),
                 checked = showNotification,
                 onCheckedChange = onShowNotificationChange,
             )
@@ -564,8 +620,8 @@ private fun SettingsCard(
             HorizontalDivider()
 
             SettingSwitchRow(
-                title = "Apenas Spotify",
-                subtitle = "Desative para funcionar também com YouTube Music, Deezer etc.",
+                title = loc.getString(R.string.setting_only_spotify_title),
+                subtitle = loc.getString(R.string.setting_only_spotify_subtitle),
                 checked = onlySpotify,
                 onCheckedChange = onOnlySpotifyChange,
             )
@@ -573,8 +629,8 @@ private fun SettingsCard(
             HorizontalDivider()
 
             SettingSwitchRow(
-                title = "Economizar bateria com tela desligada",
-                subtitle = "Pausa as atualizações com a tela apagada e sincroniza na hora ao acender.",
+                title = loc.getString(R.string.setting_battery_title),
+                subtitle = loc.getString(R.string.setting_battery_subtitle),
                 checked = pauseOnScreenOff,
                 onCheckedChange = onPauseOnScreenOffChange,
             )
@@ -582,35 +638,44 @@ private fun SettingsCard(
             HorizontalDivider()
 
             SettingSwitchRow(
-                title = "Mostrar próximo verso",
-                subtitle = "Exibe a linha seguinte logo abaixo do verso atual.",
+                title = loc.getString(R.string.setting_next_line_title),
+                subtitle = loc.getString(R.string.setting_next_line_subtitle),
                 checked = showNextLine,
                 onCheckedChange = onShowNextLineChange,
             )
 
             HorizontalDivider()
 
+            SettingSwitchRow(
+                title = loc.getString(R.string.setting_watch_mode_title),
+                subtitle = loc.getString(R.string.setting_watch_mode_subtitle),
+                checked = watchMode,
+                onCheckedChange = onWatchModeChange,
+            )
+
+            HorizontalDivider()
+
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Ao tocar na notificação ou widget",
+                    text = loc.getString(R.string.setting_tap_action_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
-                IdleModeOptionRow(
-                    title = "Abrir música no Genius",
-                    subtitle = "Abre a página da faixa no Genius (ou a busca se não houver correspondência direta).",
+                OptionRadioRow(
+                    title = loc.getString(R.string.tap_action_genius_title),
+                    subtitle = loc.getString(R.string.tap_action_genius_subtitle),
                     selected = tapAction == TapAction.OPEN_GENIUS,
                     onClick = { onTapActionChange(TapAction.OPEN_GENIUS) },
                 )
-                IdleModeOptionRow(
-                    title = "Abrir LyricNotify",
-                    subtitle = "Abre esta tela de prévia e configurações.",
+                OptionRadioRow(
+                    title = loc.getString(R.string.tap_action_app_title),
+                    subtitle = loc.getString(R.string.tap_action_app_subtitle),
                     selected = tapAction == TapAction.OPEN_APP,
                     onClick = { onTapActionChange(TapAction.OPEN_APP) },
                 )
-                IdleModeOptionRow(
-                    title = "Abrir Spotify",
-                    subtitle = "Abre o Spotify diretamente.",
+                OptionRadioRow(
+                    title = loc.getString(R.string.tap_action_spotify_title),
+                    subtitle = loc.getString(R.string.tap_action_spotify_subtitle),
                     selected = tapAction == TapAction.OPEN_SPOTIFY,
                     onClick = { onTapActionChange(TapAction.OPEN_SPOTIFY) },
                 )
@@ -619,14 +684,44 @@ private fun SettingsCard(
             HorizontalDivider()
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val sign = if (offsetMs > 0) "+" else ""
                 Text(
-                    text = "Ajuste de sincronia: $sign$offsetMs ms",
+                    text = loc.getString(R.string.setting_language_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = language == AppLanguage.SYSTEM,
+                        onClick = { onLanguageChange(AppLanguage.SYSTEM) },
+                        label = { Text(loc.getString(R.string.language_system)) },
+                    )
+                    FilterChip(
+                        selected = language == AppLanguage.PT,
+                        onClick = { onLanguageChange(AppLanguage.PT) },
+                        label = { Text(loc.getString(R.string.language_portuguese)) },
+                    )
+                    FilterChip(
+                        selected = language == AppLanguage.EN,
+                        onClick = { onLanguageChange(AppLanguage.EN) },
+                        label = { Text(loc.getString(R.string.language_english)) },
+                    )
+                }
+            }
+
+            HorizontalDivider()
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val formattedOffset = if (offsetMs > 0) "+$offsetMs" else "$offsetMs"
+                Text(
+                    text = loc.getString(R.string.setting_offset_title, formattedOffset),
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
-                    text = "Use valores positivos se a letra estiver atrasada (comum em fones Bluetooth).",
+                    text = loc.getString(R.string.setting_offset_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

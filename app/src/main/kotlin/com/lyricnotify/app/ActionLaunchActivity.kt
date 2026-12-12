@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import com.lyricnotify.app.data.LiveLyricStateStore
+import com.lyricnotify.app.data.LocaleHelper
 import com.lyricnotify.app.data.LyricPreferences
 import com.lyricnotify.app.data.TapAction
 import com.lyricnotify.app.genius.GeniusUrlResolver
@@ -70,7 +71,8 @@ class ActionLaunchActivity : Activity() {
 
             TapAction.OPEN_SPOTIFY -> {
                 if (!openSpotifyOrPlayer(explicitPkg)) {
-                    Toast.makeText(this, "Spotify não encontrado no dispositivo.", Toast.LENGTH_SHORT).show()
+                    val loc = LocaleHelper.localizedContext(this)
+                    Toast.makeText(this, loc.getString(R.string.toast_spotify_not_found), Toast.LENGTH_SHORT).show()
                     openMainApp()
                 }
                 finish()
@@ -140,7 +142,8 @@ class ActionLaunchActivity : Activity() {
         try {
             startActivity(viewIntent)
         } catch (_: Exception) {
-            Toast.makeText(this, "Nenhum navegador encontrado para abrir o Genius.", Toast.LENGTH_SHORT).show()
+            val loc = LocaleHelper.localizedContext(this)
+            Toast.makeText(this, loc.getString(R.string.toast_browser_not_found), Toast.LENGTH_SHORT).show()
         }
     }
 }

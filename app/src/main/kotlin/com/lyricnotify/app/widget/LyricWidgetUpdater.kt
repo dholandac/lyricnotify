@@ -12,11 +12,13 @@ import com.lyricnotify.app.MainActivity
 import com.lyricnotify.app.R
 import com.lyricnotify.app.data.AppSettings
 import com.lyricnotify.app.data.LiveLyricStateStore
+import com.lyricnotify.app.data.LocaleHelper
 import com.lyricnotify.app.data.LyricPreferences
 import com.lyricnotify.app.data.TapAction
 import com.lyricnotify.app.data.WidgetIdleMode
 import com.lyricnotify.app.lyrics.LiveLyricState
 import com.lyricnotify.app.lyrics.LrcLibRepository
+import com.lyricnotify.app.lyrics.LyricsLoadState
 
 object LyricWidgetUpdater {
 
@@ -91,6 +93,7 @@ object LyricWidgetUpdater {
             content.trackArtist,
             content.forceOpenApp.toString(),
             settings.tapAction.name,
+            settings.language.name,
         ).joinToString("|")
 
         if (!force && renderKey == lastRenderedKey) return
@@ -195,22 +198,36 @@ object LyricWidgetUpdater {
         state: LiveLyricState,
         settings: AppSettings,
     ): WidgetContent {
+        val loc = LocaleHelper.localizedContext(context, settings.language)
+
         if (!settings.enabled) {
             return WidgetContent(
-                header = "LyricNotify",
-                statusBadge = "Pausado",
+                header = loc.getString(R.string.app_name),
+                statusBadge = loc.getString(R.string.widget_paused_badge),
                 actionIcon = ActionIcon.NONE,
-                currentLine = "Letras pausadas",
-                nextLine = "Toque para reativar no app",
+                currentLine = loc.getString(R.string.widget_paused_title),
+                nextLine = loc.getString(R.string.widget_paused_subtitle),
                 forceOpenApp = true,
             )
         }
 
         val track = state.track
         if (track != null) {
-            val header = formatHeader(track.title, track.artist)
-            val currentLine = state.currentLine.ifBlank { track.title }
-            val nextLine = if (settings.showNextLine) state.nextLine else ""
+            val header = formatHeader(loc, track.title, track.artist)
+            val currentLine = when (state.loadState) {
+                LyricsLoadState.SYNCED -> state.currentLine.ifBlank { track.title }
+                LyricsLoadState.LOADING -> loc.getString(R.string.lyrics_loading_line)
+                LyricsLoadState.PLAIN_ONLY -> loc.getString(R.string.lyrics_plain_only_line)
+                LyricsLoadState.INSTRUMENTAL -> loc.getString(R.string.lyrics_instrumental_line)
+                LyricsLoadState.NOT_FOUND -> loc.getString(R.string.lyrics_not_found_line)
+                LyricsLoadState.ERROR -> loc.getString(R.string.lyrics_error_line)
+                LyricsLoadState.IDLE -> track.title
+            }
+            val nextLine = if (state.loadState == LyricsLoadState.SYNCED && settings.showNextLine) {
+                state.nextLine
+            } else {
+                ""
+            }
             return WidgetContent(
                 header = header,
                 statusBadge = "",
@@ -223,10 +240,17 @@ object LyricWidgetUpdater {
             )
         }
 
-        return buildIdleContent(context, settings)
+        return buildIdleContent(context, loc, settings)
     }
 
-    private fun buildIdleContent(context: Context, settings: AppSettings): WidgetContent {
+    private fun buildIdleContent(
+        context: Context,
+        loc: Context,
+        settings: AppSettings,
+    ): WidgetContent {
+        val appName = loc.getString(R.string.app_name)
+        val idleBody = loc.getString(R.string.widget_idle_body)
+
         return when (settings.widgetIdleMode) {
             WidgetIdleMode.RANDOM_QUOTE -> {
                 val quote = LyricPreferences.getSavedQuote(context)
@@ -235,7 +259,7 @@ object LyricWidgetUpdater {
                     }
                 if (quote != null) {
                     WidgetContent(
-                        header = formatHeader(quote.trackTitle, quote.artistName),
+                        header = formatHeader(loc, quote.trackTitle, quote.artistName),
                         statusBadge = "",
                         actionIcon = ActionIcon.REFRESH,
                         currentLine = quote.line,
@@ -245,11 +269,11 @@ object LyricWidgetUpdater {
                     )
                 } else {
                     WidgetContent(
-                        header = "LyricNotify",
+                        header = appName,
                         statusBadge = "",
                         actionIcon = ActionIcon.NONE,
-                        currentLine = "Pronto para ouvir",
-                        nextLine = "Ouça músicas para exibir versos salvos aqui",
+                        currentLine = idleBody,
+                        nextLine = loc.getString(R.string.widget_empty_random_subtitle),
                     )
                 }
             }
@@ -258,8 +282,8 @@ object LyricWidgetUpdater {
                 val last = LyricPreferences.getLastPlayed(context)
                 if (last.isValid) {
                     WidgetContent(
-                        header = formatHeader(last.trackTitle, last.artistName),
-                        statusBadge = "Última",
+                        header = formatHeader(loc, last.trackTitle, last.artistName),
+                        statusBadge = loc.getString(R.string.widget_last_badge),
                         actionIcon = ActionIcon.NONE,
                         currentLine = last.currentLine.ifBlank { last.trackTitle },
                         nextLine = if (settings.showNextLine) last.nextLine else "",
@@ -268,11 +292,11 @@ object LyricWidgetUpdater {
                     )
                 } else {
                     WidgetContent(
-                        header = "LyricNotify",
+                        header = appName,
                         statusBadge = "",
                         actionIcon = ActionIcon.NONE,
-                        currentLine = "Pronto para ouvir",
-                        nextLine = "A última música tocada aparecerá aqui",
+                        currentLine = idleBody,
+                        nextLine = loc.getString(R.string.widget_empty_last_subtitle),
                     )
                 }
             }
@@ -283,10 +307,10 @@ object LyricWidgetUpdater {
                     .lines()
                     .map { it.trim() }
                     .filter { it.isNotEmpty() }
-                val first = customLines.firstOrNull() ?: "Pronto para ouvir"
+                val first = customLines.firstOrNull() ?: idleBody
                 val second = customLines.getOrNull(1).orEmpty()
                 WidgetContent(
-                    header = "LyricNotify",
+                    header = appName,
                     statusBadge = "",
                     actionIcon = ActionIcon.NONE,
                     currentLine = first,
@@ -296,11 +320,11 @@ object LyricWidgetUpdater {
         }
     }
 
-    private fun formatHeader(title: String, artist: String): String {
+    private fun formatHeader(loc: Context, title: String, artist: String): String {
         return when {
             title.isNotBlank() && artist.isNotBlank() -> "$title • $artist"
             title.isNotBlank() -> title
-            else -> "LyricNotify"
+            else -> loc.getString(R.string.app_name)
         }
     }
 }

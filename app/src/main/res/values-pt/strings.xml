@@ -1,0 +1,115 @@
+<resources>
+    <string name="app_name">LyricNotify</string>
+    <string name="app_subtitle">Letras sincronizadas na notificação</string>
+    <string name="notification_listener_label">LyricNotify (Leitor de mídia)</string>
+    <string name="notification_channel_name">Letras sincronizadas</string>
+    <string name="notification_channel_description">Exibe o verso atual da música tocando sem som ou vibração</string>
+
+    <!-- Permissões -->
+    <string name="permissions_ready_title">Permissões prontas</string>
+    <string name="permissions_needed_title">Permissões necessárias</string>
+    <string name="permissions_ready_body">O LyricNotify já pode detectar músicas do Spotify e atualizar a notificação e o widget automaticamente.</string>
+    <string name="permission_listener_step">1. Ative o Acesso a notificações para detectar a música e o tempo atual no Spotify.</string>
+    <string name="permission_listener_button">Abrir acesso a notificações</string>
+    <string name="permission_post_step">2. Permita que o LyricNotify exiba a notificação com o verso atual.</string>
+    <string name="permission_post_button">Permitir notificações</string>
+
+    <!-- Prévia ao vivo -->
+    <string name="now_playing_title">Tocando agora</string>
+    <string name="status_disabled">Desativado</string>
+    <string name="status_waiting_service">Aguardando serviço conectar...</string>
+    <string name="status_no_track">Nenhuma música detectada</string>
+    <string name="status_loading">Buscando letra no LRCLIB...</string>
+    <string name="status_syncing">Sincronizando ao vivo</string>
+    <string name="status_paused">Pausado</string>
+    <string name="status_instrumental">Instrumental</string>
+    <string name="status_plain_only">Somente letra sem tempo</string>
+    <string name="status_not_found">Letra não encontrada</string>
+    <string name="status_error">Erro ao buscar letra</string>
+    <string name="status_ready">Pronto</string>
+    <string name="now_playing_empty_hint">Dê play em uma música no Spotify para ver a letra sincronizar aqui, na notificação e no widget.</string>
+    <string name="lyrics_loading_line">Buscando letra...</string>
+    <string name="lyrics_plain_only_line">Letra sem sincronização de tempo</string>
+    <string name="lyrics_instrumental_line">Faixa instrumental</string>
+    <string name="lyrics_not_found_line">Letra não encontrada no LRCLIB</string>
+    <string name="lyrics_error_line">Falha ao buscar letra</string>
+
+    <!-- Widget -->
+    <string name="widget_description">Exibe a letra sincronizada da música tocando na tela inicial</string>
+    <string name="widget_idle_header">LyricNotify</string>
+    <string name="widget_idle_body">Pronto para ouvir</string>
+    <string name="widget_action_description">Ação do widget</string>
+    <string name="widget_paused_badge">Pausado</string>
+    <string name="widget_paused_title">Letras pausadas</string>
+    <string name="widget_paused_subtitle">Toque para reativar no app</string>
+    <string name="widget_last_badge">Última</string>
+    <string name="widget_empty_random_subtitle">Ouça músicas para exibir versos salvos aqui</string>
+    <string name="widget_empty_last_subtitle">A última música tocada aparecerá aqui</string>
+
+    <string name="widget_title">Widget na tela inicial</string>
+    <string name="widget_status_active">Ativo</string>
+    <string name="widget_status_available">Disponível</string>
+    <string name="widget_description_card">Adicione um widget redimensionável na sua tela principal para acompanhar a letra sincronizada em tempo real.</string>
+    <string name="widget_add_button">Adicionar à tela inicial</string>
+    <string name="widget_add_another_button">Adicionar outro widget</string>
+    <string name="widget_pin_requested">Confirme na tela inicial para adicionar o widget.</string>
+    <string name="widget_pin_manual_hint">Adicione pelo menu de widgets da sua tela inicial.</string>
+    <string name="widget_idle_section_title">Quando não estiver tocando</string>
+    <string name="widget_idle_random_title">Verso aleatório</string>
+    <string name="widget_idle_random_subtitle">Trecho marcante (prioriza refrões) das músicas já ouvidas. Toque no ícone de atualizar no widget para trocar.</string>
+    <string name="widget_shuffle_button">Sortear novo verso agora</string>
+    <string name="widget_shuffle_success">Novo verso sorteado no widget!</string>
+    <string name="widget_shuffle_empty">Ouça ao menos uma música com letra para sortear versos.</string>
+    <string name="widget_idle_last_title">Última música tocada</string>
+    <string name="widget_idle_last_subtitle">Mantém a última faixa e o último trecho exibidos.</string>
+    <string name="widget_idle_custom_title">Frase personalizada</string>
+    <string name="widget_idle_custom_subtitle">Exibe o texto que você escolher (quebra de linha vira subtítulo).</string>
+    <string name="widget_custom_label">Sua frase no widget</string>
+    <string name="widget_custom_placeholder">Ex.: Pronto para ouvir</string>
+
+    <!-- Configurações -->
+    <string name="settings_title">Configurações</string>
+    <string name="setting_show_notification_title">Mostrar na notificação</string>
+    <string name="setting_show_notification_subtitle">Desative se quiser exibir a letra apenas no widget da tela inicial.</string>
+    <string name="setting_only_spotify_title">Apenas Spotify</string>
+    <string name="setting_only_spotify_subtitle">Desative para funcionar também com YouTube Music, Deezer etc.</string>
+    <string name="setting_battery_title">Economizar bateria com tela desligada</string>
+    <string name="setting_battery_subtitle">Pausa as atualizações com a tela apagada e sincroniza na hora ao acender.</string>
+    <string name="setting_next_line_title">Mostrar próximo verso</string>
+    <string name="setting_next_line_subtitle">Exibe a linha seguinte logo abaixo do verso atual.</string>
+    <string name="setting_watch_mode_title">Modo Relógio (experimental)</string>
+    <string name="setting_watch_mode_subtitle">Envia o verso atual como título de mídia para a tela de Música do relógio (mantém sincronia com a tela apagada).</string>
+
+    <string name="setting_tap_action_title">Ao tocar na notificação ou widget</string>
+    <string name="tap_action_genius_title">Abrir música no Genius</string>
+    <string name="tap_action_genius_subtitle">Abre a página da faixa no Genius (ou a busca se não houver correspondência direta).</string>
+    <string name="tap_action_app_title">Abrir LyricNotify</string>
+    <string name="tap_action_app_subtitle">Abre esta tela de prévia e configurações.</string>
+    <string name="tap_action_spotify_title">Abrir Spotify</string>
+    <string name="tap_action_spotify_subtitle">Abre o Spotify diretamente.</string>
+
+    <string name="setting_language_title">Idioma do aplicativo</string>
+    <string name="language_system">Sistema</string>
+    <string name="language_portuguese">Português</string>
+    <string name="language_english">English</string>
+
+    <string name="setting_offset_title">Ajuste de sincronia: %1$s ms</string>
+    <string name="setting_offset_subtitle">Use valores positivos se a letra estiver atrasada (comum em fones Bluetooth).</string>
+
+    <!-- Ações e avisos -->
+    <string name="action_test_notification">Testar notificação</string>
+    <string name="action_clear_cache">Limpar cache</string>
+    <string name="snackbar_allow_notifications_first">Permita notificações antes de testar.</string>
+    <string name="snackbar_sample_sent">Notificação de exemplo enviada!</string>
+    <string name="snackbar_cache_cleared">Cache de letras limpo.</string>
+
+    <!-- Notificação e abertura -->
+    <string name="notification_paused_suffix">Pausado</string>
+    <string name="notification_action_pause">Pausar letras</string>
+    <string name="notification_action_genius">Genius</string>
+    <string name="sample_track_title">Exemplo de música</string>
+    <string name="sample_current_line">Este é o verso atual da música</string>
+    <string name="sample_next_line">E aqui aparece o próximo verso sincronizado</string>
+    <string name="toast_spotify_not_found">Spotify não encontrado no dispositivo.</string>
+    <string name="toast_browser_not_found">Nenhum navegador encontrado para abrir o Genius.</string>
+</resources>

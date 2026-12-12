@@ -19,6 +19,12 @@ enum class TapAction {
     OPEN_SPOTIFY,
 }
 
+enum class AppLanguage {
+    SYSTEM,
+    PT,
+    EN,
+}
+
 data class LastPlayedSnapshot(
     val trackTitle: String = "",
     val artistName: String = "",
@@ -39,6 +45,8 @@ data class AppSettings(
     val widgetIdleMode: WidgetIdleMode = WidgetIdleMode.RANDOM_QUOTE,
     val customIdleText: String = "",
     val tapAction: TapAction = TapAction.OPEN_GENIUS,
+    val watchMode: Boolean = false,
+    val language: AppLanguage = AppLanguage.SYSTEM,
 )
 
 object LyricPreferences {
@@ -52,6 +60,8 @@ object LyricPreferences {
     private const val KEY_WIDGET_IDLE_MODE = "widget_idle_mode"
     private const val KEY_CUSTOM_IDLE_TEXT = "custom_idle_text"
     private const val KEY_TAP_ACTION = "tap_action"
+    private const val KEY_WATCH_MODE = "watch_mode"
+    private const val KEY_LANGUAGE = "app_language"
 
     private const val KEY_LAST_TRACK_TITLE = "last_track_title"
     private const val KEY_LAST_TRACK_ARTIST = "last_track_artist"
@@ -112,6 +122,14 @@ object LyricPreferences {
 
     fun setTapAction(context: Context, action: TapAction) {
         update(context) { copy(tapAction = action) }
+    }
+
+    fun setWatchMode(context: Context, enabled: Boolean) {
+        update(context) { copy(watchMode = enabled) }
+    }
+
+    fun setLanguage(context: Context, language: AppLanguage) {
+        update(context) { copy(language = language) }
     }
 
     fun adjustOffsetMs(context: Context, deltaMs: Long) {
@@ -191,6 +209,8 @@ object LyricPreferences {
             ?.putString(KEY_WIDGET_IDLE_MODE, updated.widgetIdleMode.name)
             ?.putString(KEY_CUSTOM_IDLE_TEXT, updated.customIdleText)
             ?.putString(KEY_TAP_ACTION, updated.tapAction.name)
+            ?.putBoolean(KEY_WATCH_MODE, updated.watchMode)
+            ?.putString(KEY_LANGUAGE, updated.language.name)
             ?.apply()
     }
 
@@ -207,6 +227,12 @@ object LyricPreferences {
         } catch (_: IllegalArgumentException) {
             TapAction.OPEN_GENIUS
         }
+        val languageName = sp.getString(KEY_LANGUAGE, AppLanguage.SYSTEM.name)
+        val language = try {
+            AppLanguage.valueOf(languageName ?: AppLanguage.SYSTEM.name)
+        } catch (_: IllegalArgumentException) {
+            AppLanguage.SYSTEM
+        }
         return AppSettings(
             enabled = sp.getBoolean(KEY_ENABLED, true),
             showNotification = sp.getBoolean(KEY_SHOW_NOTIFICATION, true),
@@ -217,6 +243,8 @@ object LyricPreferences {
             widgetIdleMode = mode,
             customIdleText = sp.getString(KEY_CUSTOM_IDLE_TEXT, "").orEmpty(),
             tapAction = tapAction,
+            watchMode = sp.getBoolean(KEY_WATCH_MODE, false),
+            language = language,
         )
     }
 }

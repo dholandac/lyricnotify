@@ -1,32 +1,33 @@
 # LyricNotify
 
-App Android leve (Kotlin + Jetpack Compose) que exibe a letra sincronizada da música que está tocando no Spotify diretamente na notificação do dispositivo, atualizando automaticamente a cada verso.
+Lightweight open-source Android app (Kotlin + Jetpack Compose) that displays real-time synchronized lyrics for Spotify (and other media players) in your notification shade, on a resizable home screen widget, and optionally on smartwatches.
 
-## Como funciona
+---
 
-- **Detecção de mídia sem API do Spotify e sem root:** usa `NotificationListenerService` + `MediaSessionManager` para ler metadados (título, artista, álbum, duração) e posição de reprodução da sessão ativa.
-- **Letras sincronizadas (`.lrc`):** busca letras gratuitamente na API aberta [LRCLIB](https://lrclib.net) com cache local em disco.
-- **Baixo consumo de bateria:**
-  - Agenda cada atualização exatamente para o timestamp do próximo verso (sem loop constante).
-  - Pausa o agendador automaticamente quando a tela desliga (`ACTION_SCREEN_OFF`) e ressincroniza imediatamente ao acender (`ACTION_SCREEN_ON`).
-  - Notificação silenciosa (`IMPORTANCE_LOW`, sem som/vibração) com proteção contra excesso de atualizações.
+## Features / Recursos
 
-## Recursos
+- **Live synced notifications (no Spotify API, no root):** reads active playback via `NotificationListenerService` + `MediaSessionManager` and fetches `.lrc` synced lyrics from the open [LRCLIB](https://lrclib.net) API with local disk caching.
+- **Resizable Material You home screen widget:** compact 4×1 default with 3 selectable idle modes when nothing is playing:
+  - **Random lyric quote** (prioritizes choruses from cached songs, with one-tap refresh)
+  - **Last played song**
+  - **Custom phrase**
+- **Configurable tap action:** choose what happens when tapping the notification or widget — **Open song on Genius** (resolves the direct song page on demand with search fallback), **Open LyricNotify**, or **Open Spotify**.
+- **Battery friendly:** schedules updates strictly for the next lyric timestamp, pauses automatically when the screen turns off (`ACTION_SCREEN_OFF`), and stays completely idle when no music is playing.
+- **Watch mode (experimental, off by default):** mirrors the current lyric into a companion `MediaSession` so smartwatches (such as Redmi Watch / Mi Fitness) display the active line on the watch's native Music screen.
+- **Bilingual UI:** Português (Brasil) & English, selectable directly inside the app (or following system language).
 
-- **Widget redimensionável para a tela inicial** (com suporte a cores dinâmicas Material You no Android 12+ e botão para adicionar direto pelo app).
-- Opção **Mostrar na notificação** independente (use notificação, widget ou ambos juntos).
-- Filtro opcional **Apenas Spotify** (desative para funcionar também com YouTube Music, Deezer etc.).
-- Exibição do verso atual + próximo verso na notificação (inclusive na tela de bloqueio).
-- Ajuste de sincronia (`offset`) em passos de `±250 ms` (útil para fones Bluetooth).
-- Botão **Pausar letras** direto na notificação.
-- Prévia ao vivo dentro do app e botão para testar a notificação.
+## Installation
 
-## Como compilar
+1. Download the latest `LyricNotify-v*.apk` from [Releases](https://github.com/dholandac/lyricnotify/releases) and install it on Android 8.0+ (API 26+).
+2. Open **LyricNotify** and grant **Notification Access** and **Post Notifications**.
+   - *Android 13+ note:* if you install the APK outside ADB/Play Store and Android blocks Notification Access as a *"Restricted setting"*, open **Settings → Apps → LyricNotify → ⋮ menu → Allow restricted settings**, then enable Notification Access.
 
-Requisitos: JDK 17+ e Android SDK (API 36).
+## Build from source
+
+Requirements: JDK 17+ and Android SDK (API 36).
 
 ```bash
-./gradlew :app:testDebugUnitTest :app:assembleDebug
+./gradlew :app:testDebugUnitTest :app:assembleRelease
 ```
 
-O APK de debug é gerado em `app/build/outputs/apk/debug/app-debug.apk`.
+The minified release APK is generated at `app/build/outputs/apk/release/app-release.apk`.

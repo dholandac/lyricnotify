@@ -49,6 +49,7 @@ class LyricNotificationListenerService : NotificationListenerService() {
     private lateinit var mediaSessionManager: MediaSessionManager
     private lateinit var repository: LrcLibRepository
     private lateinit var notificationManager: LyricNotificationManager
+    private lateinit var watchMediaMirror: WatchMediaMirror
     private lateinit var powerManager: PowerManager
 
     private var activeController: MediaController? = null
@@ -90,7 +91,7 @@ class LyricNotificationListenerService : NotificationListenerService() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenInteractive = false
-                    if (settings.pauseOnScreenOff) {
+                    if (shouldPauseForScreenOff()) {
                         syncJob?.cancel()
                     }
                 }
@@ -111,6 +112,9 @@ class LyricNotificationListenerService : NotificationListenerService() {
         isScreenInteractive = powerManager.isInteractive
         repository = LrcLibRepository(this)
         notificationManager = LyricNotificationManager(this)
+        watchMediaMirror = WatchMediaMirror(this).apply {
+            attachControllerProvider { activeController }
+        }
 
         registerReceiver(
             screenReceiver,
@@ -124,10 +128,15 @@ class LyricNotificationListenerService : NotificationListenerService() {
         serviceScope.launch {
             LyricPreferences.settings.collectLatest { updated ->
                 val filterChanged = updated.onlySpotify != settings.onlySpotify
+                val languageChanged = updated.language != settings.language
                 settings = updated
+                if (languageChanged) {
+                    notificationManager.ensureChannel()
+                }
                 if (!updated.enabled) {
                     syncJob?.cancel()
                     notificationManager.dismiss()
+                    watchMediaMirror.deactivate()
                     LyricWidgetUpdater.updateAll(
                         context = this@LyricNotificationListenerService,
                         state = LiveLyricStateStore.state.value,
@@ -137,6 +146,9 @@ class LyricNotificationListenerService : NotificationListenerService() {
                 } else {
                     if (!updated.showNotification) {
                         notificationManager.dismiss()
+                    }
+                    if (!updated.watchMode) {
+                        watchMediaMirror.deactivate()
                     }
                     if (filterChanged) {
                         refreshActiveSessions()
@@ -157,6 +169,7 @@ class LyricNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        isScreenInteractive = powerManager.isInteractive
         LiveLyricStateStore.update { it.copy(listenerConnected = true) }
         val component = ComponentName(this, LyricNotificationListenerService::class.java)
         try {
@@ -176,6 +189,7 @@ class LyricNotificationListenerService : NotificationListenerService() {
         }
         detachController()
         notificationManager.dismiss()
+        watchMediaMirror.deactivate()
         LiveLyricStateStore.update { LiveLyricState(listenerConnected = false) }
         LyricWidgetUpdater.updateAll(
             context = this,
@@ -199,6 +213,7 @@ class LyricNotificationListenerService : NotificationListenerService() {
         }
         detachController()
         notificationManager.dismiss()
+        watchMediaMirror.release()
         LiveLyricStateStore.update { LiveLyricState(listenerConnected = false) }
         LyricWidgetUpdater.updateAll(
             context = this,
@@ -248,6 +263,7 @@ class LyricNotificationListenerService : NotificationListenerService() {
             currentError = null
             currentPlaybackState = null
             notificationManager.dismiss()
+            watchMediaMirror.deactivate()
             if (hadTrack && settings.widgetIdleMode == WidgetIdleMode.RANDOM_QUOTE) {
                 refreshIdleQuoteFromCache()
             }
@@ -310,7 +326,7 @@ class LyricNotificationListenerService : NotificationListenerService() {
         currentError = null
         currentLoadState = LyricsLoadState.LOADING
         syncJob?.cancel()
-        publishUiState(currentLine = "Buscando letra...", nextLine = "")
+        publishUiState(currentLine = "", nextLine = "", forceWidget = true)
 
         fetchJob?.cancel()
         fetchJob = serviceScope.launch {
@@ -324,26 +340,30 @@ class LyricNotificationListenerService : NotificationListenerService() {
                     currentLyrics = emptyList()
                     currentLoadState = LyricsLoadState.PLAIN_ONLY
                     notificationManager.dismiss()
-                    publishUiState(currentLine = "Letra sem sincronização de tempo", nextLine = "")
+                    watchMediaMirror.deactivate()
+                    publishUiState(currentLine = "", nextLine = "", forceWidget = true)
                 }
                 LyricsResult.Instrumental -> {
                     currentLyrics = emptyList()
                     currentLoadState = LyricsLoadState.INSTRUMENTAL
                     notificationManager.dismiss()
-                    publishUiState(currentLine = "Faixa instrumental", nextLine = "")
+                    watchMediaMirror.deactivate()
+                    publishUiState(currentLine = "", nextLine = "", forceWidget = true)
                 }
                 LyricsResult.NotFound -> {
                     currentLyrics = emptyList()
                     currentLoadState = LyricsLoadState.NOT_FOUND
                     notificationManager.dismiss()
-                    publishUiState(currentLine = "Letra não encontrada no LRCLIB", nextLine = "")
+                    watchMediaMirror.deactivate()
+                    publishUiState(currentLine = "", nextLine = "", forceWidget = true)
                 }
                 is LyricsResult.Error -> {
                     currentLyrics = emptyList()
                     currentLoadState = LyricsLoadState.ERROR
                     currentError = result.message
                     notificationManager.dismiss()
-                    publishUiState(currentLine = "Falha ao buscar letra", nextLine = result.message)
+                    watchMediaMirror.deactivate()
+                    publishUiState(currentLine = "", nextLine = "", forceWidget = true)
                 }
             }
         }
@@ -369,6 +389,7 @@ class LyricNotificationListenerService : NotificationListenerService() {
 
         if (stopped) {
             notificationManager.dismiss()
+            watchMediaMirror.deactivate()
             if (settings.widgetIdleMode == WidgetIdleMode.RANDOM_QUOTE) {
                 refreshIdleQuoteFromCache()
             }
@@ -412,7 +433,18 @@ class LyricNotificationListenerService : NotificationListenerService() {
             notificationManager.dismiss()
         }
 
-        if (!playing || (settings.pauseOnScreenOff && !isScreenInteractive)) {
+        if (settings.enabled && settings.watchMode) {
+            watchMediaMirror.update(
+                track = track,
+                currentLine = currentText,
+                playbackState = playback,
+                force = forceNotification,
+            )
+        } else {
+            watchMediaMirror.deactivate()
+        }
+
+        if (!playing || shouldPauseForScreenOff()) {
             return
         }
 
@@ -450,6 +482,10 @@ class LyricNotificationListenerService : NotificationListenerService() {
         if (picked != null) {
             LyricPreferences.saveCurrentQuote(this, picked)
         }
+    }
+
+    private fun shouldPauseForScreenOff(): Boolean {
+        return settings.pauseOnScreenOff && !settings.watchMode && !isScreenInteractive
     }
 
     private fun isPlayingState(state: PlaybackState?): Boolean {

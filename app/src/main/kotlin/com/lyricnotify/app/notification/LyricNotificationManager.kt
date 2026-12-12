@@ -15,6 +15,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.lyricnotify.app.ActionLaunchActivity
 import com.lyricnotify.app.R
+import com.lyricnotify.app.data.LocaleHelper
 import com.lyricnotify.app.data.LyricPreferences
 import com.lyricnotify.app.data.TapAction
 import com.lyricnotify.app.lyrics.TrackInfo
@@ -36,14 +37,13 @@ class LyricNotificationManager(private val context: Context) {
 
     fun ensureChannel() {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-
+        val loc = LocaleHelper.localizedContext(context)
         val channel = NotificationChannel(
             CHANNEL_ID,
-            context.getString(R.string.notification_channel_name),
+            loc.getString(R.string.notification_channel_name),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = context.getString(R.string.notification_channel_description)
+            description = loc.getString(R.string.notification_channel_description)
             setShowBadge(false)
             enableLights(false)
             enableVibration(false)
@@ -74,6 +74,9 @@ class LyricNotificationManager(private val context: Context) {
     ) {
         if (!canPostNotifications()) return
 
+        val settings = LyricPreferences.settings.value
+        val loc = LocaleHelper.localizedContext(context, settings.language)
+
         val headline = currentLine.ifBlank { track.title }
         val subtitle = when {
             showNextLine && nextLine.isNotBlank() -> nextLine
@@ -85,10 +88,14 @@ class LyricNotificationManager(private val context: Context) {
         } else {
             track.title
         }
-        val trackSummary = if (isPlaying) baseTrackSummary else "$baseTrackSummary • Pausado"
+        val trackSummary = if (isPlaying) {
+            baseTrackSummary
+        } else {
+            "$baseTrackSummary • ${loc.getString(R.string.notification_paused_suffix)}"
+        }
 
-        val tapAction = LyricPreferences.settings.value.tapAction
-        val stateKey = "$headline|$subtitle|$trackSummary|$isPlaying|$tapAction"
+        val tapAction = settings.tapAction
+        val stateKey = "$headline|$subtitle|$trackSummary|$isPlaying|$tapAction|${settings.language}"
         if (!force && stateKey == lastPostedKey) return
 
         val now = SystemClock.elapsedRealtime()
@@ -136,7 +143,7 @@ class LyricNotificationManager(private val context: Context) {
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .addAction(0, "Pausar letras", disableIntent)
+            .addAction(0, loc.getString(R.string.notification_action_pause), disableIntent)
 
         if (tapAction != TapAction.OPEN_GENIUS && track.title.isNotBlank()) {
             val geniusIntent = PendingIntent.getActivity(
@@ -151,7 +158,7 @@ class LyricNotificationManager(private val context: Context) {
                 ),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            builder.addAction(0, "Genius", geniusIntent)
+            builder.addAction(0, loc.getString(R.string.notification_action_genius), geniusIntent)
         }
 
         val notification = builder.build()
@@ -164,13 +171,14 @@ class LyricNotificationManager(private val context: Context) {
     }
 
     fun showSampleNotification() {
+        val loc = LocaleHelper.localizedContext(context)
         showLyric(
             track = TrackInfo(
-                title = "Exemplo de música",
-                artist = "LyricNotify",
+                title = loc.getString(R.string.sample_track_title),
+                artist = loc.getString(R.string.app_name),
             ),
-            currentLine = "Este é o verso atual da música",
-            nextLine = "E aqui aparece o próximo verso sincronizado",
+            currentLine = loc.getString(R.string.sample_current_line),
+            nextLine = loc.getString(R.string.sample_next_line),
             showNextLine = true,
             isPlaying = false,
             force = true,
