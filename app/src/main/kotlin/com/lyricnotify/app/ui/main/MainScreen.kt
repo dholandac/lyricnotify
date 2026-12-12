@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +28,8 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -53,6 +56,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.lyricnotify.app.data.LiveLyricStateStore
 import com.lyricnotify.app.data.LyricPreferences
+import com.lyricnotify.app.data.WidgetIdleMode
 import com.lyricnotify.app.lyrics.LiveLyricState
 import com.lyricnotify.app.lyrics.LrcLibRepository
 import com.lyricnotify.app.lyrics.LyricsLoadState
@@ -152,6 +156,8 @@ fun MainScreen() {
 
             WidgetCard(
                 hasActiveWidget = hasActiveWidget,
+                idleMode = settings.widgetIdleMode,
+                customIdleText = settings.customIdleText,
                 onPinWidget = {
                     val requested = LyricWidgetUpdater.requestPinWidget(context)
                     scope.launch {
@@ -159,6 +165,34 @@ fun MainScreen() {
                             snackbarHostState.showSnackbar("Confirme na tela inicial para adicionar o widget.")
                         } else {
                             snackbarHostState.showSnackbar("Adicione pelo menu de widgets da sua tela inicial.")
+                        }
+                    }
+                },
+                onIdleModeChange = { mode ->
+                    LyricPreferences.setWidgetIdleMode(context, mode)
+                    LyricWidgetUpdater.updateAll(
+                        context = context,
+                        state = LiveLyricStateStore.state.value,
+                        settings = LyricPreferences.settings.value,
+                        force = true,
+                    )
+                },
+                onCustomIdleTextChange = { text ->
+                    LyricPreferences.setCustomIdleText(context, text)
+                    LyricWidgetUpdater.updateAll(
+                        context = context,
+                        state = LiveLyricStateStore.state.value,
+                        settings = LyricPreferences.settings.value,
+                        force = true,
+                    )
+                },
+                onShuffleQuote = {
+                    val shuffled = LyricWidgetUpdater.shuffleQuoteAndRefresh(context)
+                    scope.launch {
+                        if (shuffled) {
+                            snackbarHostState.showSnackbar("Novo verso sorteado no widget!")
+                        } else {
+                            snackbarHostState.showSnackbar("Ouça ao menos uma música com letra para sortear versos.")
                         }
                     }
                 },
@@ -203,6 +237,13 @@ fun MainScreen() {
                 OutlinedButton(
                     onClick = {
                         LrcLibRepository(context).clearCache()
+                        LyricPreferences.saveCurrentQuote(context, null)
+                        LyricWidgetUpdater.updateAll(
+                            context = context,
+                            state = LiveLyricStateStore.state.value,
+                            settings = LyricPreferences.settings.value,
+                            force = true,
+                        )
                         scope.launch {
                             snackbarHostState.showSnackbar("Cache de letras limpo.")
                         }
@@ -350,12 +391,17 @@ private fun LivePreviewCard(
 @Composable
 private fun WidgetCard(
     hasActiveWidget: Boolean,
+    idleMode: WidgetIdleMode,
+    customIdleText: String,
     onPinWidget: () -> Unit,
+    onIdleModeChange: (WidgetIdleMode) -> Unit,
+    onCustomIdleTextChange: (String) -> Unit,
+    onShuffleQuote: () -> Unit,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -384,6 +430,88 @@ private fun WidgetCard(
             ) {
                 Text(if (hasActiveWidget) "Adicionar outro widget" else "Adicionar à tela inicial")
             }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+
+            Text(
+                text = "Quando não estiver tocando",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+
+            IdleModeOptionRow(
+                title = "Verso aleatório",
+                subtitle = "Trecho marcante (prioriza refrões) das músicas já ouvidas. Toque em ↻ no widget para trocar.",
+                selected = idleMode == WidgetIdleMode.RANDOM_QUOTE,
+                onClick = { onIdleModeChange(WidgetIdleMode.RANDOM_QUOTE) },
+            )
+
+            if (idleMode == WidgetIdleMode.RANDOM_QUOTE) {
+                OutlinedButton(
+                    onClick = onShuffleQuote,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Sortear novo verso agora")
+                }
+            }
+
+            IdleModeOptionRow(
+                title = "Última música tocada",
+                subtitle = "Mantém a última faixa e o último trecho exibidos.",
+                selected = idleMode == WidgetIdleMode.LAST_TRACK,
+                onClick = { onIdleModeChange(WidgetIdleMode.LAST_TRACK) },
+            )
+
+            IdleModeOptionRow(
+                title = "Frase personalizada",
+                subtitle = "Exibe o texto que você escolher (quebra de linha vira subtítulo).",
+                selected = idleMode == WidgetIdleMode.CUSTOM_TEXT,
+                onClick = { onIdleModeChange(WidgetIdleMode.CUSTOM_TEXT) },
+            )
+
+            if (idleMode == WidgetIdleMode.CUSTOM_TEXT) {
+                OutlinedTextField(
+                    value = customIdleText,
+                    onValueChange = onCustomIdleTextChange,
+                    label = { Text("Sua frase no widget") },
+                    placeholder = { Text("Ex.: Pronto para ouvir ♪") },
+                    maxLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun IdleModeOptionRow(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = onClick,
+        )
+        Column(modifier = Modifier.padding(start = 6.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

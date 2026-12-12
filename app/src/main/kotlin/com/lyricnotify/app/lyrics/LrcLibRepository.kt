@@ -28,6 +28,8 @@ private data class LrcLibResponse(
 @Serializable
 private data class CachedLyricsEntry(
     val status: String,
+    val trackName: String = "",
+    val artistName: String = "",
     val lines: List<LyricLine> = emptyList(),
     val plainLyrics: String? = null,
     val cachedAtMs: Long = 0L,
@@ -45,7 +47,7 @@ class LrcLibRepository(context: Context) {
             memoryCache[key]?.let { return@withContext it }
         }
 
-        readDiskCache(key)?.let { cached ->
+        readDiskCache(key, track)?.let { cached ->
             putMemoryCache(key, cached)
             return@withContext cached
         }
@@ -53,9 +55,37 @@ class LrcLibRepository(context: Context) {
         val fetched = fetchFromLrcLib(track)
         if (fetched !is LyricsResult.Error) {
             putMemoryCache(key, fetched)
-            writeDiskCache(key, fetched)
+            writeDiskCache(key, track, fetched)
         }
         fetched
+    }
+
+    fun pickRandomQuote(excludeLine: String? = null): LyricQuote? {
+        val cachedSongs = loadCachedSyncedSongs()
+        return LyricQuotePicker.pickQuote(cachedSongs, excludeLine = excludeLine)
+    }
+
+    fun loadCachedSyncedSongs(): List<CachedSongLyrics> {
+        val files = cacheDir.listFiles { file -> file.isFile && file.name.endsWith(".json") }
+            ?: return emptyList()
+        val songs = mutableListOf<CachedSongLyrics>()
+        for (file in files) {
+            try {
+                val entry = json.decodeFromString<CachedLyricsEntry>(file.readText())
+                if (entry.status == "synced" && entry.lines.isNotEmpty()) {
+                    songs.add(
+                        CachedSongLyrics(
+                            trackTitle = entry.trackName,
+                            artistName = entry.artistName,
+                            lines = entry.lines,
+                        ),
+                    )
+                }
+            } catch (_: Exception) {
+                // Ignore corrupted cache file
+            }
+        }
+        return songs
     }
 
     fun clearCache() {
@@ -200,7 +230,7 @@ class LrcLibRepository(context: Context) {
         return File(cacheDir, "$hex.json")
     }
 
-    private fun readDiskCache(key: String): LyricsResult? {
+    private fun readDiskCache(key: String, track: TrackInfo): LyricsResult? {
         val file = cacheFileFor(key)
         if (!file.exists()) return null
         return try {
@@ -210,6 +240,15 @@ class LrcLibRepository(context: Context) {
             if (entry.status == "not_found" && ageMs > 24L * 60L * 60L * 1000L) {
                 file.delete()
                 return null
+            }
+            // Backfill track metadata for cache files written before trackName/artistName existed
+            if (entry.status == "synced" && entry.trackName.isBlank() && track.title.isNotBlank()) {
+                try {
+                    val upgraded = entry.copy(trackName = track.title, artistName = track.artist)
+                    file.writeText(json.encodeToString(upgraded))
+                } catch (_: Exception) {
+                    // Ignore
+                }
             }
             when (entry.status) {
                 "synced" -> LyricsResult.Synced(entry.lines)
@@ -224,12 +263,34 @@ class LrcLibRepository(context: Context) {
         }
     }
 
-    private fun writeDiskCache(key: String, result: LyricsResult) {
+    private fun writeDiskCache(key: String, track: TrackInfo, result: LyricsResult) {
         val entry = when (result) {
-            is LyricsResult.Synced -> CachedLyricsEntry("synced", lines = result.lines, cachedAtMs = System.currentTimeMillis())
-            is LyricsResult.PlainOnly -> CachedLyricsEntry("plain", plainLyrics = result.plainLyrics, cachedAtMs = System.currentTimeMillis())
-            LyricsResult.Instrumental -> CachedLyricsEntry("instrumental", cachedAtMs = System.currentTimeMillis())
-            LyricsResult.NotFound -> CachedLyricsEntry("not_found", cachedAtMs = System.currentTimeMillis())
+            is LyricsResult.Synced -> CachedLyricsEntry(
+                status = "synced",
+                trackName = track.title,
+                artistName = track.artist,
+                lines = result.lines,
+                cachedAtMs = System.currentTimeMillis(),
+            )
+            is LyricsResult.PlainOnly -> CachedLyricsEntry(
+                status = "plain",
+                trackName = track.title,
+                artistName = track.artist,
+                plainLyrics = result.plainLyrics,
+                cachedAtMs = System.currentTimeMillis(),
+            )
+            LyricsResult.Instrumental -> CachedLyricsEntry(
+                status = "instrumental",
+                trackName = track.title,
+                artistName = track.artist,
+                cachedAtMs = System.currentTimeMillis(),
+            )
+            LyricsResult.NotFound -> CachedLyricsEntry(
+                status = "not_found",
+                trackName = track.title,
+                artistName = track.artist,
+                cachedAtMs = System.currentTimeMillis(),
+            )
             is LyricsResult.Error -> return
         }
         try {

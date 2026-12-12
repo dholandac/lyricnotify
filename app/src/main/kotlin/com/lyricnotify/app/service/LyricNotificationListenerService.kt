@@ -13,8 +13,10 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import com.lyricnotify.app.data.AppSettings
+import com.lyricnotify.app.data.LastPlayedSnapshot
 import com.lyricnotify.app.data.LiveLyricStateStore
 import com.lyricnotify.app.data.LyricPreferences
+import com.lyricnotify.app.data.WidgetIdleMode
 import com.lyricnotify.app.lyrics.LiveLyricState
 import com.lyricnotify.app.lyrics.LrcLibRepository
 import com.lyricnotify.app.lyrics.LrcParser
@@ -57,6 +59,7 @@ class LyricNotificationListenerService : NotificationListenerService() {
     private var currentPlaybackState: PlaybackState? = null
     private var settings: AppSettings = AppSettings()
     private var isScreenInteractive: Boolean = true
+    private var lastSavedSnapshotKey: String? = null
 
     private var fetchJob: Job? = null
     private var syncJob: Job? = null
@@ -137,6 +140,13 @@ class LyricNotificationListenerService : NotificationListenerService() {
                     }
                     if (filterChanged) {
                         refreshActiveSessions()
+                    } else if (currentTrack == null) {
+                        LyricWidgetUpdater.updateAll(
+                            context = this@LyricNotificationListenerService,
+                            state = LiveLyricStateStore.state.value,
+                            settings = updated,
+                            force = true,
+                        )
                     } else {
                         resyncNow(forceNotification = true)
                     }
@@ -231,13 +241,17 @@ class LyricNotificationListenerService : NotificationListenerService() {
         detachController()
 
         if (preferred == null) {
+            val hadTrack = currentTrack != null
             currentTrack = null
             currentLyrics = emptyList()
             currentLoadState = LyricsLoadState.IDLE
             currentError = null
             currentPlaybackState = null
             notificationManager.dismiss()
-            publishUiState(currentLine = "", nextLine = "")
+            if (hadTrack && settings.widgetIdleMode == WidgetIdleMode.RANDOM_QUOTE) {
+                refreshIdleQuoteFromCache()
+            }
+            publishUiState(currentLine = "", nextLine = "", forceWidget = true)
             return
         }
 
@@ -355,7 +369,11 @@ class LyricNotificationListenerService : NotificationListenerService() {
 
         if (stopped) {
             notificationManager.dismiss()
-            publishUiState(currentLine = "", nextLine = "")
+            if (settings.widgetIdleMode == WidgetIdleMode.RANDOM_QUOTE) {
+                refreshIdleQuoteFromCache()
+            }
+            currentTrack = null
+            publishUiState(currentLine = "", nextLine = "", forceWidget = true)
             return
         }
 
@@ -379,6 +397,7 @@ class LyricNotificationListenerService : NotificationListenerService() {
         val nextText = LrcParser.findNextLineText(currentLyrics, activeIndex)
 
         publishUiState(currentLine = currentText, nextLine = nextText, forceWidget = forceNotification)
+        persistLastPlayedIfChanged(track, currentText, nextText)
 
         if (settings.enabled && settings.showNotification && (isScreenInteractive || !settings.pauseOnScreenOff)) {
             notificationManager.showLyric(
@@ -407,6 +426,29 @@ class LyricNotificationListenerService : NotificationListenerService() {
         syncJob = serviceScope.launch {
             delay(delayMs)
             resyncNow(forceNotification = false)
+        }
+    }
+
+    private fun persistLastPlayedIfChanged(track: TrackInfo, currentLine: String, nextLine: String) {
+        val key = "${track.title}|${track.artist}|$currentLine|$nextLine"
+        if (key == lastSavedSnapshotKey) return
+        lastSavedSnapshotKey = key
+        LyricPreferences.saveLastPlayed(
+            this,
+            LastPlayedSnapshot(
+                trackTitle = track.title,
+                artistName = track.artist,
+                currentLine = currentLine,
+                nextLine = nextLine,
+            ),
+        )
+    }
+
+    private fun refreshIdleQuoteFromCache() {
+        val previous = LyricPreferences.getSavedQuote(this)
+        val picked = repository.pickRandomQuote(excludeLine = previous?.line)
+        if (picked != null) {
+            LyricPreferences.saveCurrentQuote(this, picked)
         }
     }
 
