@@ -38,6 +38,7 @@ data class LastPlayedSnapshot(
 data class AppSettings(
     val enabled: Boolean = true,
     val showNotification: Boolean = true,
+    val showOnLockScreen: Boolean = true,
     val onlySpotify: Boolean = true,
     val pauseOnScreenOff: Boolean = true,
     val showNextLine: Boolean = true,
@@ -53,6 +54,7 @@ object LyricPreferences {
     private const val PREFS_NAME = "lyric_notify_prefs"
     private const val KEY_ENABLED = "enabled"
     private const val KEY_SHOW_NOTIFICATION = "show_notification"
+    private const val KEY_SHOW_ON_LOCK_SCREEN = "show_on_lock_screen"
     private const val KEY_ONLY_SPOTIFY = "only_spotify"
     private const val KEY_PAUSE_ON_SCREEN_OFF = "pause_on_screen_off"
     private const val KEY_SHOW_NEXT_LINE = "show_next_line"
@@ -98,6 +100,10 @@ object LyricPreferences {
 
     fun setShowNotification(context: Context, show: Boolean) {
         update(context) { copy(showNotification = show) }
+    }
+
+    fun setShowOnLockScreen(context: Context, show: Boolean) {
+        update(context) { copy(showOnLockScreen = show) }
     }
 
     fun setOnlySpotify(context: Context, onlySpotify: Boolean) {
@@ -202,6 +208,7 @@ object LyricPreferences {
         prefs?.edit()
             ?.putBoolean(KEY_ENABLED, updated.enabled)
             ?.putBoolean(KEY_SHOW_NOTIFICATION, updated.showNotification)
+            ?.putBoolean(KEY_SHOW_ON_LOCK_SCREEN, updated.showOnLockScreen)
             ?.putBoolean(KEY_ONLY_SPOTIFY, updated.onlySpotify)
             ?.putBoolean(KEY_PAUSE_ON_SCREEN_OFF, updated.pauseOnScreenOff)
             ?.putBoolean(KEY_SHOW_NEXT_LINE, updated.showNextLine)
@@ -236,6 +243,7 @@ object LyricPreferences {
         return AppSettings(
             enabled = sp.getBoolean(KEY_ENABLED, true),
             showNotification = sp.getBoolean(KEY_SHOW_NOTIFICATION, true),
+            showOnLockScreen = sp.getBoolean(KEY_SHOW_ON_LOCK_SCREEN, true),
             onlySpotify = sp.getBoolean(KEY_ONLY_SPOTIFY, true),
             pauseOnScreenOff = sp.getBoolean(KEY_PAUSE_ON_SCREEN_OFF, true),
             showNextLine = sp.getBoolean(KEY_SHOW_NEXT_LINE, true),

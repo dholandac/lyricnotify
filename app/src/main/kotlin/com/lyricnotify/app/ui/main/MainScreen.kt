@@ -214,6 +214,7 @@ fun MainScreen() {
             SettingsCard(
                 loc = loc,
                 showNotification = settings.showNotification,
+                showOnLockScreen = settings.showOnLockScreen,
                 onlySpotify = settings.onlySpotify,
                 pauseOnScreenOff = settings.pauseOnScreenOff,
                 showNextLine = settings.showNextLine,
@@ -222,6 +223,7 @@ fun MainScreen() {
                 watchMode = settings.watchMode,
                 language = settings.language,
                 onShowNotificationChange = { LyricPreferences.setShowNotification(context, it) },
+                onShowOnLockScreenChange = { LyricPreferences.setShowOnLockScreen(context, it) },
                 onOnlySpotifyChange = { LyricPreferences.setOnlySpotify(context, it) },
                 onPauseOnScreenOffChange = { LyricPreferences.setPauseOnScreenOff(context, it) },
                 onShowNextLineChange = { LyricPreferences.setShowNextLine(context, it) },
@@ -582,6 +584,7 @@ private fun OptionRadioRow(
 private fun SettingsCard(
     loc: Context,
     showNotification: Boolean,
+    showOnLockScreen: Boolean,
     onlySpotify: Boolean,
     pauseOnScreenOff: Boolean,
     showNextLine: Boolean,
@@ -590,6 +593,7 @@ private fun SettingsCard(
     watchMode: Boolean,
     language: AppLanguage,
     onShowNotificationChange: (Boolean) -> Unit,
+    onShowOnLockScreenChange: (Boolean) -> Unit,
     onOnlySpotifyChange: (Boolean) -> Unit,
     onPauseOnScreenOffChange: (Boolean) -> Unit,
     onShowNextLineChange: (Boolean) -> Unit,
@@ -615,6 +619,16 @@ private fun SettingsCard(
                 subtitle = loc.getString(R.string.setting_show_notification_subtitle),
                 checked = showNotification,
                 onCheckedChange = onShowNotificationChange,
+            )
+
+            HorizontalDivider()
+
+            SettingSwitchRow(
+                title = loc.getString(R.string.setting_lockscreen_title),
+                subtitle = loc.getString(R.string.setting_lockscreen_subtitle),
+                checked = showOnLockScreen,
+                enabled = showNotification,
+                onCheckedChange = onShowOnLockScreenChange,
             )
 
             HorizontalDivider()
@@ -758,6 +772,7 @@ private fun SettingSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
@@ -766,14 +781,31 @@ private fun SettingSwitchRow(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                },
+            )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                },
             )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = onCheckedChange,
+        )
     }
 }
 

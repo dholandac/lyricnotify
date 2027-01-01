@@ -23,13 +23,15 @@ import com.lyricnotify.app.lyrics.TrackInfo
 class LyricNotificationManager(private val context: Context) {
 
     companion object {
-        const val CHANNEL_ID = "lyric_notify_live_v1"
+        const val CHANNEL_ID_QUIET = "lyric_notify_live_v1"
+        const val CHANNEL_ID_LOCKSCREEN = "lyric_notify_lockscreen_v1"
         const val NOTIFICATION_ID = 4042
         private const val MIN_UPDATE_INTERVAL_MS = 400L
     }
 
     private var lastNotifyElapsedMs = 0L
     private var lastPostedKey: String? = null
+    private var lastChannelId: String? = null
 
     init {
         ensureChannel()
@@ -38,8 +40,9 @@ class LyricNotificationManager(private val context: Context) {
     fun ensureChannel() {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val loc = LocaleHelper.localizedContext(context)
-        val channel = NotificationChannel(
-            CHANNEL_ID,
+
+        val quietChannel = NotificationChannel(
+            CHANNEL_ID_QUIET,
             loc.getString(R.string.notification_channel_name),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
@@ -48,9 +51,24 @@ class LyricNotificationManager(private val context: Context) {
             enableLights(false)
             enableVibration(false)
             setSound(null, null)
+            lockscreenVisibility = Notification.VISIBILITY_SECRET
+        }
+
+        val lockScreenChannel = NotificationChannel(
+            CHANNEL_ID_LOCKSCREEN,
+            loc.getString(R.string.notification_channel_lockscreen_name),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = loc.getString(R.string.notification_channel_lockscreen_description)
+            setShowBadge(false)
+            enableLights(false)
+            enableVibration(false)
+            setSound(null, null)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
-        manager.createNotificationChannel(channel)
+
+        manager.createNotificationChannel(quietChannel)
+        manager.createNotificationChannel(lockScreenChannel)
     }
 
     fun canPostNotifications(): Boolean {
@@ -76,6 +94,8 @@ class LyricNotificationManager(private val context: Context) {
 
         val settings = LyricPreferences.settings.value
         val loc = LocaleHelper.localizedContext(context, settings.language)
+        val showOnLockScreen = settings.showOnLockScreen
+        val channelId = if (showOnLockScreen) CHANNEL_ID_LOCKSCREEN else CHANNEL_ID_QUIET
 
         val headline = currentLine.ifBlank { track.title }
         val subtitle = when {
@@ -95,14 +115,16 @@ class LyricNotificationManager(private val context: Context) {
         }
 
         val tapAction = settings.tapAction
-        val stateKey = "$headline|$subtitle|$trackSummary|$isPlaying|$tapAction|${settings.language}"
+        val stateKey = "$headline|$subtitle|$trackSummary|$isPlaying|$tapAction|$channelId|${settings.language}"
         if (!force && stateKey == lastPostedKey) return
 
         val now = SystemClock.elapsedRealtime()
         if (!force && (now - lastNotifyElapsedMs) < MIN_UPDATE_INTERVAL_MS) return
 
+        val channelChanged = lastChannelId != null && lastChannelId != channelId
         lastNotifyElapsedMs = now
         lastPostedKey = stateKey
+        lastChannelId = channelId
 
         val contentIntent = PendingIntent.getActivity(
             context,
@@ -125,7 +147,7 @@ class LyricNotificationManager(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_lyric_note)
             .setContentTitle(headline)
             .setContentText(subtitle)
@@ -141,8 +163,12 @@ class LyricNotificationManager(private val context: Context) {
             .setSilent(true)
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setVisibility(
+                if (showOnLockScreen) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_SECRET,
+            )
+            .setPriority(
+                if (showOnLockScreen) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_LOW,
+            )
             .addAction(0, loc.getString(R.string.notification_action_pause), disableIntent)
 
         if (tapAction != TapAction.OPEN_GENIUS && track.title.isNotBlank()) {
@@ -164,7 +190,11 @@ class LyricNotificationManager(private val context: Context) {
         val notification = builder.build()
 
         try {
-            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+            val compatManager = NotificationManagerCompat.from(context)
+            if (channelChanged) {
+                compatManager.cancel(NOTIFICATION_ID)
+            }
+            compatManager.notify(NOTIFICATION_ID, notification)
         } catch (_: SecurityException) {
             // Permission revoked while running
         }
@@ -187,6 +217,7 @@ class LyricNotificationManager(private val context: Context) {
 
     fun dismiss() {
         lastPostedKey = null
+        lastChannelId = null
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
     }
 }

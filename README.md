@@ -6,7 +6,7 @@ Lightweight open-source Android app (Kotlin + Jetpack Compose) that displays rea
 
 ## Features / Recursos
 
-- **Live synced notifications (no Spotify API, no root):** reads active playback via `NotificationListenerService` + `MediaSessionManager` and fetches `.lrc` synced lyrics from the open [LRCLIB](https://lrclib.net) API with local disk caching.
+- **Live synced notifications (no Spotify API, no root):** reads active playback via `NotificationListenerService` + `MediaSessionManager` and fetches `.lrc` synced lyrics from the open [LRCLIB](https://lrclib.net) API with local disk caching, including an optional silent **Show on lock screen** switch (enabled by default).
 - **Resizable Material You home screen widget:** compact 4×1 default with 3 selectable idle modes when nothing is playing:
   - **Random lyric quote** (prioritizes choruses from cached songs, with one-tap refresh)
   - **Last played song**

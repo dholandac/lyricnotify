@@ -4,6 +4,8 @@
     <string name="notification_listener_label">LyricNotify (Leitor de mídia)</string>
     <string name="notification_channel_name">Letras sincronizadas</string>
     <string name="notification_channel_description">Exibe o verso atual da música tocando sem som ou vibração</string>
+    <string name="notification_channel_lockscreen_name">Letras sincronizadas (tela de bloqueio)</string>
+    <string name="notification_channel_lockscreen_description">Exibe o verso atual silenciosamente também na tela de bloqueio</string>
 
     <!-- Permissões -->
     <string name="permissions_ready_title">Permissões prontas</string>
@@ -71,6 +73,8 @@
     <string name="settings_title">Configurações</string>
     <string name="setting_show_notification_title">Mostrar na notificação</string>
     <string name="setting_show_notification_subtitle">Desative se quiser exibir a letra apenas no widget da tela inicial.</string>
+    <string name="setting_lockscreen_title">Mostrar na tela de bloqueio</string>
+    <string name="setting_lockscreen_subtitle">Exibe a notificação com a letra na tela de bloqueio sem som nem vibração.</string>
     <string name="setting_only_spotify_title">Apenas Spotify</string>
     <string name="setting_only_spotify_subtitle">Desative para funcionar também com YouTube Music, Deezer etc.</string>
     <string name="setting_battery_title">Economizar bateria com tela desligada</string>

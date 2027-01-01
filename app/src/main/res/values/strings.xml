@@ -4,6 +4,8 @@
     <string name="notification_listener_label">LyricNotify (Media reader)</string>
     <string name="notification_channel_name">Synced lyrics</string>
     <string name="notification_channel_description">Displays the current lyric line silently without sound or vibration</string>
+    <string name="notification_channel_lockscreen_name">Synced lyrics (lock screen)</string>
+    <string name="notification_channel_lockscreen_description">Displays the current lyric line silently on the lock screen</string>
 
     <!-- Permissions -->
     <string name="permissions_ready_title">Permissions ready</string>
@@ -71,6 +73,8 @@
     <string name="settings_title">Settings</string>
     <string name="setting_show_notification_title">Show in notification</string>
     <string name="setting_show_notification_subtitle">Turn off if you only want lyrics on the home screen widget.</string>
+    <string name="setting_lockscreen_title">Show on lock screen</string>
+    <string name="setting_lockscreen_subtitle">Displays the live lyric notification on your lock screen silently (no sound or vibration).</string>
     <string name="setting_only_spotify_title">Spotify only</string>
     <string name="setting_only_spotify_subtitle">Turn off to also work with YouTube Music, Deezer, and other players.</string>
     <string name="setting_battery_title">Save battery when screen is off</string>
